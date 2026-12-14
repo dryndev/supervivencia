@@ -53,11 +53,26 @@ function sorteo(lista, sal, k) {
 /** Lo que toca el día y sus dos recambios (también iguales para todo el mundo) */
 function opciones(lista, base, sal, k) {
   const out = [base], r = mulberry32(hash(sal + '/' + k));
-  while (out.length < CAMBIOS + 1) { const c = lista[Math.floor(r() * lista.length)]; if (!out.includes(c)) out.push(c); }
+  while (out.length < Math.min(CAMBIOS + 1, lista.length)) { const c = lista[Math.floor(r() * lista.length)]; if (!out.includes(c)) out.push(c); }
   return out;
 }
-const retosDia = k => opciones(RETOS, sorteo(RETOS, 'supervivencia', k), 'cambio-reto', k);
-const reqsDia = k => opciones(REQUISITOS, sorteo(REQUISITOS, 'requisito', k), 'cambio-requisito', k);
+/* Las listas: las de fábrica (retos.js) o las que el usuario ha editado en este móvil */
+let LR = leer('misRetos', null) || RETOS, LQ = leer('misRequisitos', null) || REQUISITOS;
+const editadas = () => !!(leer('misRetos', null) || leer('misRequisitos', null));
+function guardarListas(retos, reqs) {
+  if (retos) { LR = retos; guardar('misRetos', retos); }
+  if (reqs) { LQ = reqs; guardar('misRequisitos', reqs); }
+  ordenes.clear();
+}
+// Lo que tocó un día queda guardado (dias[k].or / .oq) para que editar las listas no cambie ni el día ni el historial
+const retosDia = k => dia(k).or || opciones(LR, sorteo(LR, 'supervivencia', k), 'cambio-reto', k);
+const reqsDia = k => dia(k).oq || opciones(LQ, sorteo(LQ, 'requisito', k), 'cambio-requisito', k);
+/** Cambia {azar} por una de las opciones (la misma todo el día) */
+function conAzar(txt, o, k) {
+  if (!o.azar?.length || !txt.includes('{azar}')) return txt;
+  return txt.replaceAll('{azar}', o.azar[Math.floor(mulberry32(hash(`azar/${k}/${o.id}`))() * o.azar.length)])
+    .replace(/\bde el\b/g, 'del').replace(/\ba el\b/g, 'al');
+}
 
 /* ---------- Datos ---------- */
 // dias = { 'YYYY-MM-DD': { ir, iq (cambios usados), res: 'ok'|'ko', kcal: [{v,n,h}], piezas, bocado (ms), comidas: ['12:30'], nota } }
@@ -75,6 +90,7 @@ function cambiarDia(k, f) {
 }
 if (!leer('inicio')) guardar('inicio', hoy());
 const inicio = () => leer('inicio', hoy());
+const tieneAlgo = d => d.res || d.nota || (d.comidas || []).length || (d.kcal || []).length || d.piezas;
 const kcalDe = k => (dia(k).kcal || []).reduce((a, x) => a + x.v, 0);
 
 function rachas() {
@@ -117,17 +133,17 @@ function reloj(r, k) {
   return partes.join('');
 }
 
-function tarjetaReto(r, { grande = false } = {}) {
+function tarjetaReto(r, { grande = false, k = hoy() } = {}) {
   return `<article class="reto ${grande ? 'grande' : ''}">
     <div class="reto-cab"><span class="emoji" aria-hidden="true">${r.e}</span>
       <div><span class="tipo">${TIPOS[r.tipo]}</span><h2>${esc(r.t)}</h2>${calaveras(r.d)}</div></div>
-    <ul class="reglas">${r.reglas.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <ul class="reglas">${r.reglas.map(x => `<li>${esc(conAzar(x, r, k))}</li>`).join('')}</ul>
     <p class="nota">Agua, café solo, té e infusiones sin azúcar están siempre permitidos.</p>
-    ${r.tip ? `<p class="tip">💡 ${esc(r.tip)}</p>` : ''}
+    ${r.tip ? `<p class="tip">💡 ${esc(conAzar(r.tip, r, k))}</p>` : ''}
   </article>`;
 }
-const tarjetaReq = q => `<article class="req"><span class="emoji" aria-hidden="true">${q.e}</span>
-  <div><span class="tipo">Para poder comer${q.cuando === 'primera' ? ' · una vez' : ''}</span><h3>${esc(q.t)}</h3><p>${esc(q.texto)}</p>
+const tarjetaReq = (q, k = hoy()) => `<article class="req"><span class="emoji" aria-hidden="true">${q.e}</span>
+  <div><span class="tipo">Para poder comer${q.cuando === 'primera' ? ' · una vez' : ''}</span><h3>${esc(q.t)}</h3><p>${esc(conAzar(q.texto, q, k))}</p>
   ${q.pasos ? `<ol class="pasos">${q.pasos.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}</div></article>`;
 
 /** Botón de cambiar (reto o requisito) */
@@ -169,7 +185,7 @@ function bloqueRequisito(k) {
   const q = reqDe(k), comidas = dia(k).comidas || [];
   const libre = q.cuando === 'primera' && comidas.length, agotado = q.pasos && comidas.length >= q.pasos.length;
   return `<section class="card requisito">
-    ${tarjetaReq(q)}
+    ${tarjetaReq(q, k)}
     ${libre ? `<p class="ganado">✅ Cumplido a las ${comidas[0]}. Ya puedes comer el resto del día (según tu reto).</p>`
       : agotado ? `<p class="ganado">✅ Todas las tareas hechas. Hoy ya no hay más comidas.</p>`
       : `<button type="button" class="btn primario ancho" data-comida>${q.pasos ? `✅ Hecho: ${esc(q.pasos[comidas.length].toLowerCase())}` : q.cuando === 'primera' ? '✅ Hecho: ya puedo comer' : '✅ Hecho: me he ganado una comida'}</button>`}
@@ -191,12 +207,14 @@ function bloqueResultado(k, esHoy) {
 
 /* ---------- Vistas ---------- */
 function vistaHoy() {
-  const k = hoy(), r = retoDe(k), manana = sumarDias(k, 1), revelado = new Date().getHours() >= HORA_REVELAR;
+  const k = hoy();
+  if (!dia(k).or) cambiarDia(k, d => { d.or = retosDia(k); d.oq = reqsDia(k); });   // lo que tocó hoy ya no cambia
+  const r = retoDe(k), manana = sumarDias(k, 1), revelado = new Date().getHours() >= HORA_REVELAR;
   const { actual } = rachas();
   return `
   <header class="cab"><div><p class="sub">Día ${numDia(k) + 1} · ${fechaLarga(k)}</p><h1>El reto de hoy</h1></div>
     ${actual ? `<span class="racha" title="Racha de días superados">🔥 ${actual}</span>` : ''}</header>
-  ${tarjetaReto(r, { grande: true })}
+  ${tarjetaReto(r, { grande: true, k })}
   ${botonCambio(k, 'ir')}
   <div id="reloj">${reloj(r, k)}</div>
   ${bloquePiezas(r, k)}
@@ -208,7 +226,7 @@ function vistaHoy() {
     <textarea id="nota" rows="3" maxlength="1000" placeholder="Cómo lo llevas, qué comiste, qué aprendiste…">${esc(dia(k).nota || '')}</textarea></label>
   </section>
   <section class="manana ${revelado ? 'visto' : ''}">
-    ${revelado ? `<p class="sub">Mañana te toca</p>${tarjetaReto(retosDia(manana)[0])}${tarjetaReq(reqsDia(manana)[0])}`
+    ${revelado ? `<p class="sub">Mañana te toca</p>${tarjetaReto(retosDia(manana)[0], { k: manana })}${tarjetaReq(reqsDia(manana)[0], manana)}`
       : `<p>🔮 Lo de mañana se revela a las ${HORA_REVELAR}:00, para que te dé tiempo a prepararte.</p>`}
   </section>`;
 }
@@ -230,7 +248,7 @@ function vistaDiario() {
   }
   const s = rachas(), total = s.ok + s.ko;
   const nombreMes = primero.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
-  const recientes = Object.keys(DIAS).filter(k => k <= h).sort().reverse().slice(0, 30);
+  const recientes = Object.keys(DIAS).filter(k => k <= h && tieneAlgo(DIAS[k])).sort().reverse().slice(0, 30);
   return `
   <header class="cab"><div><p class="sub">Tu historial</p><h1>Diario</h1></div></header>
   <section class="stats">
@@ -261,7 +279,8 @@ function vistaInfo() {
     <h3>🎲 Dos sorteos al día</h3>
     <p>Cada día a medianoche te tocan dos cosas: <b>el reto</b> (qué y cómo comes) y <b>el requisito para comer</b> (lo que tienes que hacer antes de poder comer: ejercicio, andar, escaleras, tareas de casa…).</p>
     <p>Cada uno se puede <b>cambiar dos veces</b>. Al cambiar no hay vuelta atrás: el anterior se pierde, y el tercero toca cumplirlo sí o sí.</p>
-    <p>El sorteo usa la misma semilla para todo el mundo: el mismo día, a todos nos toca lo mismo (y los mismos recambios). Hay ${RETOS.length} retos y ${REQUISITOS.length} requisitos, y no se repiten hasta que salen todos.</p>
+    <p>El sorteo usa la misma semilla para todo el mundo: el mismo día, a todos nos toca lo mismo (y los mismos recambios). Hay ${LR.length} retos y ${LQ.length} requisitos, y no se repiten hasta que salen todos.</p>
+    <p>En la pestaña <b>Editar</b> puedes cambiar, borrar o añadir tus propios retos y requisitos.</p>
     <p>Lo de mañana se ve a partir de las ${HORA_REVELAR}:00, para que puedas hacer la compra o preparar la comida.</p>
   </section>
   <section class="card texto aviso">
@@ -279,7 +298,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v3 · ${RETOS.length} retos · ${REQUISITOS.length} requisitos</p>`;
+  <p class="version">Supervivencia v4 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -289,11 +308,11 @@ function abrirDia(k) {
   let cuerpo;
   if (k > h) {
     const revela = k === sumarDias(h, 1) && new Date().getHours() >= HORA_REVELAR;
-    cuerpo = revela ? `<p class="sub">Mañana te toca</p>${tarjetaReto(retosDia(k)[0])}${tarjetaReq(reqsDia(k)[0])}`
+    cuerpo = revela ? `<p class="sub">Mañana te toca</p>${tarjetaReto(retosDia(k)[0], { k })}${tarjetaReq(reqsDia(k)[0], k)}`
       : `<p class="secreto">🔒 Este reto todavía es secreto.<br><small>Se revela la víspera a las ${HORA_REVELAR}:00.</small></p>`;
   } else {
     const r = retoDe(k), d = dia(k);
-    cuerpo = `${tarjetaReto(r)}${tarjetaReq(reqDe(k))}
+    cuerpo = `${tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
       ${d.ir || d.iq ? `<p class="nota">Cambiaste ${[d.ir && `el reto ${d.ir === 1 ? 'una vez' : 'dos veces'}`, d.iq && `el requisito ${d.iq === 1 ? 'una vez' : 'dos veces'}`].filter(Boolean).join(' y ')}.</p>` : ''}
       ${r.kcal && kcalDe(k) ? `<p class="nota">Apuntaste ${kcalDe(k)} de ${r.kcal} kcal.</p>` : ''}
       ${r.piezas && d.piezas ? `<p class="nota">Comiste ${d.piezas} de ${r.piezas}.</p>` : ''}
@@ -343,8 +362,103 @@ function avisoInicial() {
   guardar('aviso', true);
 }
 
+/* ---------- Editar las listas ---------- */
+let pestEditar = 'retos';
+function vistaEditar() {
+  const esR = pestEditar === 'retos', lista = esR ? LR : LQ;
+  return `
+  <header class="cab"><div><p class="sub">Tus listas</p><h1>Editar</h1></div></header>
+  <div class="segmentos">
+    <button type="button" class="${esR ? 'on' : ''}" data-pest="retos">Retos (${LR.length})</button>
+    <button type="button" class="${esR ? '' : 'on'}" data-pest="requisitos">Requisitos (${LQ.length})</button></div>
+  <button type="button" class="btn primario ancho" data-nuevo>+ Añadir ${esR ? 'reto' : 'requisito'}</button>
+  <section class="card lista-dias">${lista.map((o, i) => `<button type="button" class="fila-dia" data-editar="${i}"><span class="emoji-p">${esc(o.e)}</span>
+    <span><b>${esc(o.t)}</b><small>${esR ? `${TIPOS[o.tipo] || ''} · ${'💀'.repeat(o.d || 1)}` : o.cuando === 'primera' ? 'Una vez, antes de la primera comida' : 'Antes de cada comida'}</small></span>
+    <span class="res-p">›</span></button>`).join('')}</section>
+  <p class="nota">Los cambios se guardan solo en este móvil. Al cambiar las listas cambia el sorteo de los próximos días, así que ya no coincidirá con el de otras personas. Lo que te ha tocado hoy no cambia.</p>
+  ${editadas() ? '<button type="button" class="btn ancho" data-fabrica>Volver a las listas de fábrica</button>' : ''}`;
+}
+
+function formEditar(i) {
+  const esR = pestEditar === 'retos', lista = esR ? LR : LQ;
+  const o = i == null ? (esR ? { e: '🎯', tipo: 'mono', d: 3, reglas: [] } : { e: '💪', cuando: 'primera' }) : lista[i];
+  const num = (n, label, v, ph) => `<label class="campo"><span>${label}</span><input name="${n}" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" value="${v ?? ''}" placeholder="${ph}"></label>`;
+  const campos = esR ? `
+    <div class="dos-col">
+      <label class="campo"><span>Tipo</span><select name="tipo">${Object.entries(TIPOS).map(([v, t]) => `<option value="${v}" ${o.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="campo"><span>Dificultad</span><select name="d">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${o.d === n ? 'selected' : ''}>${'💀'.repeat(n)}</option>`).join('')}</select></label></div>
+    <label class="campo"><span>Reglas (una por línea)</span><textarea name="reglas" rows="4" required>${esc((o.reglas || []).join('\n'))}</textarea></label>
+    <label class="campo"><span>Consejo (opcional)</span><textarea name="tip" rows="2">${esc(o.tip || '')}</textarea></label>
+    <details ${o.ventana || o.kcal || o.piezas || o.bocado ? 'open' : ''}><summary>Herramientas de la app (opcional)</summary>
+      <p class="nota">Horas para comer: la app muestra si la cocina está abierta. Contador: para retos de «como mucho N cosas». Bocados: temporizador entre bocado y bocado.</p>
+      <div class="dos-col">${num('desde', 'Comer desde (hora)', o.ventana?.[0], 'p. ej. 14')}${num('hasta', 'Comer hasta (hora)', o.ventana?.[1], 'p. ej. 20')}</div>
+      <div class="dos-col">${num('piezas', 'Contador (cuántas)', o.piezas, 'p. ej. 3')}${num('bocado', 'Minutos entre bocados', o.bocado, 'p. ej. 5')}</div>
+      ${num('kcal', 'Límite de kcal', o.kcal, 'p. ej. 1300')}
+    </details>`
+    : `<label class="campo"><span>Cuándo</span><select name="cuando">
+        <option value="primera" ${o.cuando === 'primera' ? 'selected' : ''}>Una vez, antes de la primera comida</option>
+        <option value="cada" ${o.cuando !== 'primera' ? 'selected' : ''}>Antes de cada comida</option></select></label>
+    <label class="campo"><span>Qué hay que hacer</span><textarea name="texto" rows="3" required>${esc(o.texto || '')}</textarea></label>`;
+  hoja(`<div class="hoja-cab"><h2>${i == null ? 'Nuevo' : 'Editar'} ${esR ? 'reto' : 'requisito'}</h2><button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button></div>
+    <form id="f-editar" class="form-editar" autocomplete="off">
+      <div class="dos-col emoji-col">
+        <label class="campo"><span>Emoji</span><input name="e" value="${esc(o.e)}" maxlength="8" required></label>
+        <label class="campo"><span>Nombre</span><input name="t" value="${esc(o.t || '')}" maxlength="60" required></label></div>
+      ${campos}
+      <label class="campo"><span>Al azar (opcional, una opción por línea)</span>
+        <textarea name="azar" rows="3" placeholder="el salón&#10;el dormitorio principal&#10;el estudio">${esc((o.azar || []).join('\n'))}</textarea>
+        <small class="nota">Cada día se elige una de estas opciones y aparece donde escribas <b>{azar}</b>.</small></label>
+      <div class="fila-btns">${i != null ? `<button type="button" class="btn peligro" data-borrar-item ${lista.length <= 3 ? 'disabled title="Tiene que haber al menos 3"' : ''}>Borrar</button>` : ''}
+        <button type="submit" class="btn primario">Guardar</button></div>
+    </form>`, ev => {
+    if (!ev.target.closest('[data-borrar-item]')) return;
+    if (!confirm(`¿Borrar «${o.t}»?`)) return;
+    const l = lista.filter((_, j) => j !== i);
+    guardarListas(esR ? l : null, esR ? null : l);
+    cerrarHoja(); render(); toast('Borrado');
+  });
+  const f = $('#f-editar');
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const lineas = t => t.split('\n').map(x => x.trim()).filter(Boolean);
+    const n = x => { const v = parseFloat(String(f[x].value).replace(',', '.')); return Number.isFinite(v) && (v > 0 || (x === 'desde' && v === 0)) ? v : undefined; };
+    const nuevo = { ...o, id: o.id || 'mio-' + Date.now().toString(36), e: f.e.value.trim(), t: f.t.value.trim(), azar: lineas(f.azar.value) };
+    if (!nuevo.azar.length) delete nuevo.azar;
+    if (esR) {
+      Object.assign(nuevo, { tipo: f.tipo.value, d: Number(f.d.value), reglas: lineas(f.reglas.value), tip: f.tip.value.trim() || undefined });
+      const de = n('desde'), ha = n('hasta');
+      nuevo.ventana = de != null || ha != null ? [Math.min(de ?? 0, 24), Math.min(ha ?? 24, 24)] : undefined;
+      for (const x of ['piezas', 'bocado', 'kcal']) nuevo[x] = n(x);
+      if (!nuevo.reglas.length) return toast('Escribe al menos una regla');
+      if (nuevo.ventana && nuevo.ventana[0] >= nuevo.ventana[1]) return toast('La hora de empezar tiene que ser antes que la de terminar');
+    } else {
+      Object.assign(nuevo, { cuando: f.cuando.value, texto: f.texto.value.trim() });
+      if (!nuevo.texto) return toast('Escribe qué hay que hacer');
+    }
+    for (const x in nuevo) if (nuevo[x] === undefined) delete nuevo[x];
+    const l = [...lista];
+    if (i == null) l.push(nuevo); else l[i] = nuevo;
+    guardarListas(esR ? l : null, esR ? null : l);
+    // Si es lo que te ha tocado hoy, hoy también se ve con los cambios
+    cambiarDia(hoy(), d => { const c = esR ? 'or' : 'oq'; if (d[c]) d[c] = d[c].map(x => x.id === nuevo.id ? nuevo : x); });
+    cerrarHoja(); render(); toast(i == null ? 'Añadido' : 'Guardado');
+  };
+}
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('main [data-pest], main [data-nuevo], main [data-editar], main [data-fabrica]');
+  if (!t) return;
+  if (t.dataset.pest) { pestEditar = t.dataset.pest; render(); }
+  else if ('nuevo' in t.dataset) formEditar(null);
+  else if (t.dataset.editar) formEditar(Number(t.dataset.editar));
+  else if ('fabrica' in t.dataset && confirm('¿Volver a las listas de fábrica? Se perderán los retos y requisitos que hayas añadido o cambiado.')) {
+    try { localStorage.removeItem('superv.misRetos'); localStorage.removeItem('superv.misRequisitos'); } catch { }
+    LR = RETOS; LQ = REQUISITOS; ordenes.clear(); render(); toast('Listas de fábrica');
+  }
+});
+
 /* ---------- Render y eventos ---------- */
-const RUTAS = { '': vistaHoy, diario: vistaDiario, info: vistaInfo };
+const RUTAS = { '': vistaHoy, diario: vistaDiario, editar: vistaEditar, info: vistaInfo };
 let diaPintado = null;
 function render() {
   const ruta = (location.hash.replace(/^#\/?/, '').split('/')[0]) || '';
@@ -352,7 +466,7 @@ function render() {
   diaPintado = hoy();
   const y = scrollY;
   $('#app').innerHTML = `<main>${vista()}</main>
-  <nav class="nav">${[['', '🏕️', 'Hoy'], ['diario', '📅', 'Diario'], ['info', '🧭', 'Info']].map(([r, e, t]) =>
+  <nav class="nav">${[['', '🏕️', 'Hoy'], ['diario', '📅', 'Diario'], ['editar', '✏️', 'Editar'], ['info', '🧭', 'Info']].map(([r, e, t]) =>
     `<a href="#/${r}" class="${ruta === r || (!RUTAS[ruta] && !r) ? 'on' : ''}"><span aria-hidden="true">${e}</span>${t}</a>`).join('')}</nav>`;
   scrollTo(0, y);
   enlazar();
@@ -403,7 +517,7 @@ function enlazar() {
   });
   const ex = $('#exportar');
   if (ex) ex.onclick = () => {
-    const blob = new Blob([JSON.stringify({ app: 'supervivencia', formato: 1, inicio: inicio(), dias: DIAS }, null, 1)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'supervivencia', formato: 1, inicio: inicio(), dias: DIAS, misRetos: leer('misRetos', null), misRequisitos: leer('misRequisitos', null) }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `supervivencia-${hoy()}.json`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -415,6 +529,7 @@ function enlazar() {
       if (j.app !== 'supervivencia' || typeof j.dias !== 'object') throw 0;
       DIAS = { ...DIAS, ...j.dias }; guardar('dias', DIAS);
       if (j.inicio && j.inicio < inicio()) guardar('inicio', j.inicio);
+      if (Array.isArray(j.misRetos) || Array.isArray(j.misRequisitos)) guardarListas(Array.isArray(j.misRetos) ? j.misRetos : null, Array.isArray(j.misRequisitos) ? j.misRequisitos : null);
       toast('Copia recuperada'); render();
     } catch { toast('Ese archivo no es una copia de Supervivencia'); }
   };

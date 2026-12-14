@@ -90,6 +90,7 @@ const RETOS = [
 
 // REQUISITOS para poder comer: lo que hay que hacer antes de comer algo.
 //   cuando: 'cada' (antes de cada comida) o 'primera' (una vez, antes de la primera comida del día)
+//   azar: opciones; la app elige una cada día y la pone donde el texto dice {azar}
 //   pasos: tareas en orden, una antes de cada comida (cuando se acaban, no hay más comidas ese día)
 // Las escaleras son siempre las de la planta principal a la de arriba. Nada de cocina ni salón.
 const REQUISITOS = [
@@ -102,8 +103,6 @@ const REQUISITOS = [
   { id: 'zancadas', e: '🦵', t: '20 zancadas', cuando: 'cada', texto: 'Antes de cada comida, 20 zancadas (10 con cada pierna).' },
   { id: 'burpees', e: '🔥', t: '10 burpees', cuando: 'cada', texto: 'Antes de cada comida, 10 burpees.' },
   { id: 'circuito', e: '🤸', t: 'Mini circuito', cuando: 'cada', texto: 'Antes de cada comida: 10 sentadillas, 10 flexiones y 20 saltos de tijera.' },
-  { id: 'colada', e: '🧺', t: 'Día de colada', cuando: 'cada', texto: 'Cada comida se gana con un paso de la colada, en este orden. Sin tarea, no hay comida.',
-    pasos: ['Poner una lavadora', 'Tender la ropa de esa lavadora', 'Recoger, doblar y guardar la ropa seca'] },
 
   // ---------- Una vez, antes de la primera comida ----------
   { id: 'cazador', e: '🏹', t: 'El cazador', cuando: 'primera', texto: 'No puedes comer nada hasta haber andado 15.000 pasos. Primero se caza, luego se come.' },
@@ -117,8 +116,9 @@ const REQUISITOS = [
   { id: 'basura', e: '🗑️', t: 'Patrulla de basura', cuando: 'primera', texto: 'Antes de la primera comida, vacías todas las papeleras de casa y bajas la basura y el reciclaje al contenedor.' },
   { id: 'aspirar', e: '🧹', t: 'Planta de arriba', cuando: 'primera', texto: 'Antes de la primera comida, aspiras o barres toda la planta de arriba.' },
   { id: 'ropa', e: '👕', t: 'Ropa en su sitio', cuando: 'primera', texto: 'Antes de la primera comida, doblas y guardas toda la ropa limpia que haya en casa.' },
-  { id: 'cristales', e: '🪟', t: 'Cristales', cuando: 'primera', texto: 'Antes de la primera comida, limpias por dentro y por fuera los cristales de las ventanas de tu dormitorio.' },
-  { id: 'armario', e: '🚪', t: 'Armario en orden', cuando: 'primera', texto: 'Antes de la primera comida, vacías y vuelves a ordenar tu armario entero.' },
+  { id: 'cristales', e: '🪟', t: 'Cristales', cuando: 'primera', texto: 'Antes de la primera comida, limpias por dentro y por fuera los cristales de las ventanas de {azar}.',
+    azar: ['el salón', 'el dormitorio principal', 'el estudio'] },
+  { id: 'colada', e: '🧺', t: 'Día de colada', cuando: 'primera', texto: 'Antes de la primera comida, pones una lavadora y la tiendes.' },
+  { id: 'armario', e: '🚪', t: 'Armario en orden', cuando: 'primera', texto: 'Antes de la primera comida, ordenas tu armario entero.' },
   { id: 'cochera', e: '🚗', t: 'La cochera', cuando: 'primera', texto: 'Antes de la primera comida, ordenas y barres la cochera.' },
-  { id: 'coche', e: '🧽', t: 'Coche por dentro', cuando: 'primera', texto: 'Antes de la primera comida, limpias el coche por dentro: sacas los trastos y lo aspiras.' },
 ];

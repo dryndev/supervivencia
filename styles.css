@@ -266,3 +266,23 @@ textarea { resize: vertical; }
 .bocado b { font-variant-numeric: tabular-nums; }
 .pasos { margin: 8px 0 0; padding-left: 20px; color: var(--text2); display: grid; gap: 2px; }
 .pasos li::marker { color: var(--ok); font-weight: 700; }
+
+/* v4: editar retos y requisitos */
+.segmentos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.segmentos button { border: 0; background: none; color: var(--text2); font: inherit; font-weight: 600; font-size: 15px; padding: 10px 6px; border-radius: 10px; cursor: pointer; min-height: 44px; }
+.segmentos button.on { background: var(--accent-soft); color: var(--accent); }
+.form-editar { display: grid; gap: 14px; }
+.dos-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.emoji-col { grid-template-columns: 72px 1fr; }
+.emoji-col input[name=e] { text-align: center; font-size: 22px; padding: 6px; }
+select {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; min-height: 44px; width: 100%; min-width: 0;
+}
+details { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 10px; }
+details[open] { display: grid; }
+details summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+details > * + * { margin-top: 10px; }
+.form-editar small.nota { font-size: 13px; }
+.btn.peligro { color: var(--ko); border-color: var(--ko); background: transparent; }
+.nav a { flex-basis: 110px; }
