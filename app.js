@@ -68,6 +68,7 @@ function guardarListas(retos, reqs) {
 const retosDia = k => dia(k).or || opciones(LR, sorteo(LR, 'supervivencia', k), 'cambio-reto', k);
 const reqsDia = k => dia(k).oq || opciones(LQ, sorteo(LQ, 'requisito', k), 'cambio-requisito', k);
 /* ---------- Sagas: la historia de cada día es un capítulo ---------- */
+const minuscula = t => t.charAt(0).toLowerCase() + t.slice(1);
 // perfil = { saga: 'isla', inicios: { isla: 'YYYY-MM-DD', … } } (el capítulo 1 es el día en que empezaste esa saga)
 const perfil = () => leer('perfil', {});
 const sagaActual = () => SAGAS[perfil().saga] ? perfil().saga : Object.keys(SAGAS)[0];
@@ -88,7 +89,8 @@ function historia(k) {
   return [
     S.capitulos[(n - 1) % S.capitulos.length],
     conAzar(r.historias?.[id] || S.retos[r.id] || S.generico.replace('{r}', r.t), r, k),
-    elige(S.requisito).replace('{t}', q.t),
+    conAzar(q.historias?.[id] || S.requisitos[q.id] || S.requisitoGenerico[q.cuando === 'primera' ? 'primera' : 'cada'], q, k),
+    'Tu equivalente de hoy: ' + minuscula(conAzar(q.texto, q, k)),
     elige(S.final),
   ].join(' ');
 }
@@ -322,7 +324,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v6 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v7 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -421,7 +423,8 @@ function formEditar(i) {
     : `<label class="campo"><span>Cuándo</span><select name="cuando">
         <option value="primera" ${o.cuando === 'primera' ? 'selected' : ''}>Una vez, antes de la primera comida</option>
         <option value="cada" ${o.cuando !== 'primera' ? 'selected' : ''}>Antes de cada comida</option></select></label>
-    <label class="campo"><span>Qué hay que hacer</span><textarea name="texto" rows="3" required>${esc(o.texto || '')}</textarea></label>`;
+    <label class="campo"><span>Qué hay que hacer</span><textarea name="texto" rows="3" required>${esc(o.texto || '')}</textarea></label>
+    ${Object.entries(SAGAS).map(([id, S]) => `<label class="campo"><span>Su esfuerzo en «${esc(S.nombre)}» (opcional)</span><textarea name="historia-${id}" rows="2" placeholder="Qué trabajo hay que hacer en la historia para conseguir comida">${esc(o.historias?.[id] || S.requisitos[o.id] || '')}</textarea></label>`).join('')}`;
   hoja(`<div class="hoja-cab"><h2>${i == null ? 'Nuevo' : 'Editar'} ${esR ? 'reto' : 'requisito'}</h2><button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button></div>
     <form id="f-editar" class="form-editar" autocomplete="off">
       <div class="dos-col emoji-col">
@@ -461,6 +464,9 @@ function formEditar(i) {
       if (nuevo.ventana && nuevo.ventana[0] >= nuevo.ventana[1]) return toast('La hora de empezar tiene que ser antes que la de terminar');
     } else {
       Object.assign(nuevo, { cuando: f.cuando.value, texto: f.texto.value.trim() });
+      const hs = {};
+      for (const id in SAGAS) { const v = f['historia-' + id].value.trim(); if (v && v !== SAGAS[id].requisitos[o.id]) hs[id] = v; }
+      nuevo.historias = Object.keys(hs).length ? hs : undefined;
       if (!nuevo.texto) return toast('Escribe qué hay que hacer');
     }
     for (const x in nuevo) if (nuevo[x] === undefined) delete nuevo[x];

@@ -125,8 +125,8 @@ const REQUISITOS = [
 
 // SAGAS: la historia de cada día es un capítulo de la saga que elijas en tu perfil.
 // Cada capítulo = comienzo del capítulo (en orden) + lo que pasa con la comida (según el reto)
-//                 + por qué hay que cumplir el requisito + cierre.
-// En «requisito», {t} es el nombre del requisito. En «generico», {r} es el nombre del reto (para retos sin texto propio).
+//                 + el esfuerzo que exige conseguirla (según el requisito, con su equivalente real) + cierre.
+// En «generico», {r} es el nombre del reto (para retos sin texto propio).
 const SAGAS = {
   isla: {
     nombre: 'La isla', e: '🏝️',
@@ -181,13 +181,36 @@ const SAGAS = {
       'cinco-bocados': 'Las reservas están al límite. Cada comida, cinco bocados.',
     },
     generico: 'Hoy la isla impone su ley: «{r}».',
-    requisito: [
-      'Antes de comer, hay que ganárselo: «{t}». En la isla, quien no trabaja no come.',
-      'Las fuerzas hay que conservarlas. Hoy, antes de comer: «{t}».',
-      'Te has impuesto una norma en el campamento: nadie come sin antes cumplir «{t}».',
-      'La disciplina es lo que te mantiene con vida. Antes de comer: «{t}».',
-      'El cuerpo tiene que seguir fuerte para cuando llegue el rescate. Hoy toca «{t}».',
-    ],
+    // Requisitos: el esfuerzo que hay que hacer en la historia. La app añade detrás su equivalente real (el texto del requisito).
+    requisitos: {
+      'sentadillas': 'Cada comida se paga acarreando agua: bajar a la fuente y subir con los cubos llenos.',
+      'flexiones': 'Antes de cada comida toca remar en la balsa hasta las nasas y volver.',
+      'escaleras': 'Guardas la comida en lo alto del acantilado, lejos de los cangrejos. Cada vez que quieras comer, tendrás que trepar hasta ella.',
+      'paseo': 'Cada comida exige recorrer la playa recogiendo lo que ha traído la marea.',
+      'saltos': 'Antes de cada comida hay que avivar la hoguera de señales cortando y acarreando leña.',
+      'zancadas': 'Para cada comida tendrás que vadear la laguna hasta las trampas de peces.',
+      'burpees': 'Cada comida hay que arrancársela al mar: meterte entre las olas a recoger mejillones de las rocas.',
+      'circuito': 'Cada comida se gana reparando el refugio: cortar, cargar y atar troncos.',
+      'cazador': 'Hoy no hay nada cerca. Antes de probar bocado tendrás que recorrer la isla entera revisando las trampas.',
+      'sherpa': 'Las aves anidan en lo alto del acantilado. Antes de comer tendrás que escalarlo una y otra vez para recoger sus huevos.',
+      'explorador': 'Antes de comer toca explorar el interior de la isla en busca de nuevas fuentes de comida.',
+      'recluta': 'El pozo se ha llenado de arena. Antes de comer tendrás que cavar uno nuevo.',
+      'flexiones-50': 'La marea ha varado la balsa en las rocas. Antes de comer tendrás que arrastrarla de vuelta al agua.',
+      'gimnasio': 'Antes de comer te espera una jornada completa de trabajo duro: talar, cargar y construir.',
+      'dormitorio': 'El viento de anoche lo ha revuelto todo. Antes de comer toca rehacer el refugio por dentro.',
+      'bano': 'Antes de comer toca limpiar a fondo la zona de agua dulce: si se contamina, no sobrevivirás.',
+      'basura': 'Antes de comer hay que alejar del campamento todos los restos: el olor atrae a los depredadores.',
+      'aspirar': 'Antes de comer toca barrer el campamento con ramas para mantener alejados a los insectos.',
+      'ropa': 'Antes de comer hay que recoger y doblar las velas y las telas que se secan al sol.',
+      'cristales': 'Antes de comer toca pulir el espejo de señales para que brille desde el mar.',
+      'armario': 'Antes de comer toca ordenar las provisiones del refugio y comprobar lo que queda.',
+      'cochera': 'Antes de comer hay que ordenar y barrer el cobertizo de las herramientas.',
+      'colada': 'Antes de comer hay que lavar la ropa en el arroyo y tenderla al sol.',
+    },
+    requisitoGenerico: {
+      cada: 'Cada comida hay que ganársela con trabajo duro.',
+      primera: 'Antes de probar bocado toca una dura jornada de trabajo.',
+    },
     final: [
       'El horizonte sigue vacío. Mañana volverás a mirar.',
       'Cae la noche sobre la isla. Sigues aquí.',
@@ -250,13 +273,35 @@ const SAGAS = {
       'cinco-bocados': 'La despensa está casi vacía. Cinco bocados por comida.',
     },
     generico: 'Las reservas mandan, y hoy dicen: «{r}».',
-    requisito: [
-      'En el refugio nadie come sin haber cumplido antes su turno: «{t}».',
-      'Si no estás en forma, no sobrevivirás a la próxima huida. Antes de comer: «{t}».',
-      'La disciplina es lo que separa a los vivos de los muertos. Hoy, antes de comer: «{t}».',
-      'El refugio funciona con normas. La de hoy, antes de comer: «{t}».',
-      'Ahí fuera, quien se descuida muere. Antes de comer: «{t}».',
-    ],
+    requisitos: {
+      'sentadillas': 'Cada comida se paga reforzando la barricada: levantar y colocar sacos de arena.',
+      'flexiones': 'Antes de cada comida toca apuntalar la puerta con muebles pesados.',
+      'escaleras': 'Las provisiones están arriba, en la habitación más segura. Cada vez que quieras comer, tendrás que subir a por ellas.',
+      'paseo': 'Cada comida exige antes una ronda de vigilancia por el perímetro.',
+      'saltos': 'Antes de cada comida hay que despejar el patio de escombros a toda prisa.',
+      'zancadas': 'Cada comida se gana cruzando el jardín a escondidas hasta el almacén.',
+      'burpees': 'Antes de cada comida toca entrenar la huida: tirarte al suelo y levantarte a toda velocidad.',
+      'circuito': 'Cada comida se gana con un turno en la barricada: cargar, empujar y apilar.',
+      'cazador': 'La despensa está vacía. Antes de comer tendrás que salir de incursión por el barrio y volver con algo.',
+      'sherpa': 'El generador está en el piso de arriba y necesita combustible. Antes de comer toca subir bidones una y otra vez.',
+      'explorador': 'Antes de comer toca una patrulla larga para comprobar que la zona sigue despejada.',
+      'recluta': 'Antes de comer hay que cavar una zanja de defensa alrededor de la casa.',
+      'flexiones-50': 'Antes de comer toca empujar los coches abandonados para bloquear la calle.',
+      'gimnasio': 'Antes de comer toca el entrenamiento completo: quien no está en forma no sobrevive a una huida.',
+      'dormitorio': 'Antes de comer hay que dejar el dormitorio listo para huir en cualquier momento: todo recogido y en su sitio.',
+      'bano': 'Antes de comer toca desinfectar el baño a fondo: una infección ahora sería mortal.',
+      'basura': 'Antes de comer hay que llevar los desperdicios lejos de la casa: el olor atrae a los infectados.',
+      'aspirar': 'Antes de comer toca limpiar la planta de arriba: es tu último refugio si cae la de abajo.',
+      'ropa': 'Antes de comer hay que dejar lista la ropa para la huida: limpia, doblada y guardada.',
+      'cristales': 'Antes de comer toca limpiar los cristales para vigilar bien la calle.',
+      'armario': 'Antes de comer toca ordenar el armario y revisar la mochila de emergencia.',
+      'cochera': 'Antes de comer hay que despejar la cochera: es tu ruta de escape.',
+      'colada': 'Antes de comer hay que lavar la ropa y tenderla dentro de casa: fuera, el olor llama la atención.',
+    },
+    requisitoGenerico: {
+      cada: 'Cada comida hay que ganársela con trabajo duro en el refugio.',
+      primera: 'Antes de probar bocado toca una dura jornada de trabajo en el refugio.',
+    },
     final: [
       'Cae la noche. Atrancas la puerta y escuchas.',
       'Un día más con vida. Ahí fuera, muchos no pueden decir lo mismo.',
