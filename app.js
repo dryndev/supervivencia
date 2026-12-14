@@ -82,7 +82,45 @@ function guardarListas(retos, reqs) {
 }
 // Lo que tocó un día queda guardado (dias[k].or / .oq) para que editar las listas no cambie ni el día ni el historial
 const retosDia = k => dia(k).or || opciones(LR, sorteo(LR, 'supervivencia', k), 'cambio-reto', k);
-const reqsDia = k => dia(k).oq || opciones(LQ, sorteo(LQ, 'requisito', k), 'cambio-requisito', k);
+function reqsDia(k) {
+  let o = dia(k).oq;
+  if (!o) {
+    o = opciones(LQ, sorteo(LQ, 'requisito', k), 'cambio-requisito', k);
+    if (k >= hoy() && pendientes().length && diaTareas(k)) o = [{ id: 'tareas' }, ...o.slice(0, CAMBIOS)];
+  }
+  return o.map(vivo(k));
+}
+/* ---------- Tus tareas: un requisito con tu propia lista ----------
+ * tareas = [{ id, t, hecha: 'YYYY-MM-DD' }]. Dos días por semana (uno de lunes a miércoles y otro de jueves a sábado)
+ * el requisito es tachar tareas pendientes: una por comida. Si ese día lo cambias, vuelve al día siguiente. */
+const TAREAS_POR_DIA = 3;
+let TAREAS = leer('tareas', []);
+const guardarTareas = () => guardar('tareas', TAREAS);
+const pendientes = () => TAREAS.filter(x => !x.hecha);
+const idxSem = k => (fechaDe(k).getDay() + 6) % 7;   // lunes = 0
+function huecoTareas(k) {
+  const r = mulberry32(hash('tareas/' + sumarDias(k, -idxSem(k))));
+  const a = Math.floor(r() * 3), b = 3 + Math.floor(r() * 3);
+  return idxSem(k) === a || idxSem(k) === b;
+}
+/** ¿Toca el requisito de tareas? En su hueco de la semana, o el día después de haberlo cambiado */
+function diaTareas(k) {
+  if (huecoTareas(k)) return true;
+  const p = sumarDias(k, -1), d = dia(p);
+  return d.oq?.[0]?.id === 'tareas' && (d.iq || 0) > 0;
+}
+/** Las tareas del día: las que se fijaron ese día (con su nombre de entonces) o las primeras pendientes */
+const tareasDe = k => (dia(k).tareas || pendientes().slice(0, TAREAS_POR_DIA).map(x => ({ id: x.id, t: x.t })))
+  .map(x => ({ ...x, ...(TAREAS.find(y => y.id === x.id) || {}) }));
+const listaY = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0] || '';
+function reqTareas(k) {
+  const ts = tareasDe(k);
+  return {
+    id: 'tareas', e: '📝', t: 'Tus tareas pendientes', cuando: 'cada',
+    texto: `Antes de cada comida, tacha una tarea de tu lista${ts.length ? `: ${listaY(ts.map(x => `«${x.t}»`))}` : ''}. Cuando las tengas todas, come lo que quieras (según tu reto).`,
+  };
+}
+const vivo = k => q => q.id === 'tareas' ? reqTareas(k) : q;
 /* ---------- Sagas: la historia de cada día es un capítulo ---------- */
 const minuscula = t => t.charAt(0).toLowerCase() + t.slice(1);
 // perfil = { saga: 'isla', inicios: { isla: 'YYYY-MM-DD', … } } (el capítulo 1 es el día en que empezaste esa saga)
@@ -212,7 +250,21 @@ function bloquePiezas(r, k) {
   </section>`;
 }
 
+function bloqueTareas(k) {
+  const q = reqDe(k), ts = tareasDe(k), hechas = ts.filter(x => x.hecha).length;
+  return `<section class="card requisito">
+    ${tarjetaReq({ ...q, texto: 'Antes de cada comida, tacha una tarea. Cada tarea hecha es una comida; con todas hechas, comes lo que quieras (según tu reto).' }, k)}
+    <div class="tareas-hoy">${ts.map(x => `<button type="button" class="tarea ${x.hecha ? 'on' : ''}" data-tarea="${esc(x.id)}" aria-pressed="${!!x.hecha}">
+      <span class="caja" aria-hidden="true">${x.hecha ? '✓' : ''}</span><span>${esc(x.t)}</span></button>`).join('')}</div>
+    ${ts.length && hechas === ts.length ? '<p class="ganado">✅ Todas hechas. Ya puedes comer el resto del día (según tu reto).</p>'
+      : `<p class="nota">${hechas ? `Llevas ${hechas} de ${ts.length}: ${hechas === 1 ? 'una comida ganada' : `${hechas} comidas ganadas`}.` : 'Toca una tarea cuando la hayas hecho.'} <a class="enlace" href="#/editar" data-ir-tareas>Editar tu lista</a></p>`}
+    ${botonCambio(k, 'iq')}
+    ${(dia(k).iq || 0) < CAMBIOS && !hechas ? '<p class="nota">Si lo cambias, tus tareas vuelven mañana.</p>' : ''}
+  </section>`;
+}
+
 function bloqueRequisito(k) {
+  if (reqDe(k).id === 'tareas') return bloqueTareas(k);
   const q = reqDe(k), comidas = dia(k).comidas || [];
   const libre = q.cuando === 'primera' && comidas.length, agotado = q.pasos && comidas.length >= q.pasos.length;
   return `<section class="card requisito">
@@ -241,9 +293,10 @@ function vistaHoy() {
   const k = hoy();
   // Lo que tocó hoy ya no cambia (pero si editas uno de esos retos o requisitos, se ve con tus cambios)
   const al = (ops, lista) => ops.map(x => lista.find(y => y.id === x.id) || x);
-  const or = al(retosDia(k), LR), oq = al(reqsDia(k), LQ);
+  const or = al(retosDia(k), LR), oq = al(reqsDia(k), LQ).map(q => q.id === 'tareas' ? { id: 'tareas' } : q);
   const saga = sagaActual();
   if (JSON.stringify([or, oq, saga]) !== JSON.stringify([dia(k).or, dia(k).oq, dia(k).saga])) cambiarDia(k, d => { d.or = or; d.oq = oq; d.saga = saga; });
+  if (reqDe(k).id === 'tareas' && !dia(k).tareas) cambiarDia(k, d => { d.tareas = tareasDe(k).map(x => ({ id: x.id, t: x.t })); });
   const r = retoDe(k), manana = sumarDias(k, 1), revelado = new Date().getHours() >= HORA_REVELAR;
   const { actual } = rachas();
   return `
@@ -323,6 +376,7 @@ function vistaInfo() {
     <p>Cada uno se puede <b>cambiar dos veces</b>. Al cambiar no hay vuelta atrás: el anterior se pierde, y el tercero toca cumplirlo sí o sí.</p>
     <p>El sorteo usa la misma semilla para todo el mundo: el mismo día, a todos nos toca lo mismo (y los mismos recambios). Hay ${LR.length} retos y ${LQ.length} requisitos, y no se repiten hasta que salen todos.</p>
     <p>En la pestaña <b>Editar</b> puedes cambiar, borrar o añadir tus propios retos y requisitos.</p>
+    <p>📝 En <b>Editar › Tareas</b> apuntas tus cosas pendientes. Dos días por semana el requisito será tachar tareas de esa lista: cada tarea hecha, una comida. Si ese día lo cambias, vuelve al día siguiente.</p>
     <p>Lo de mañana se ve a partir de las ${HORA_REVELAR}:00, para que puedas hacer la compra o preparar la comida.</p>
   </section>
   <section class="card texto aviso">
@@ -340,7 +394,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v8 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v9 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -407,11 +461,14 @@ function avisoInicial() {
 let pestEditar = 'retos';
 function vistaEditar() {
   const esR = pestEditar === 'retos', lista = esR ? LR : LQ;
-  return `
-  <header class="cab"><div><p class="sub">Tus listas</p><h1>Editar</h1></div></header>
-  <div class="segmentos">
+  const pestanas = `<header class="cab"><div><p class="sub">Tus listas</p><h1>Editar</h1></div></header>
+  <div class="segmentos tres">
     <button type="button" class="${esR ? 'on' : ''}" data-pest="retos">Retos (${LR.length})</button>
-    <button type="button" class="${esR ? '' : 'on'}" data-pest="requisitos">Requisitos (${LQ.length})</button></div>
+    <button type="button" class="${pestEditar === 'requisitos' ? 'on' : ''}" data-pest="requisitos">Requisitos (${LQ.length})</button>
+    <button type="button" class="${pestEditar === 'tareas' ? 'on' : ''}" data-pest="tareas">Tareas (${pendientes().length})</button></div>`;
+  if (pestEditar === 'tareas') return pestanas + vistaTareas();
+  return `
+  ${pestanas}
   <button type="button" class="btn primario ancho" data-nuevo>+ Añadir ${esR ? 'reto' : 'requisito'}</button>
   <section class="card lista-dias">${lista.map((o, i) => `<button type="button" class="fila-dia" data-editar="${i}"><span class="emoji-p">${esc(o.e)}</span>
     <span><b>${esc(o.t)}</b><small>${esR ? `${TIPOS[o.tipo] || ''} · ${'💀'.repeat(o.d || 1)}` : o.cuando === 'primera' ? 'Una vez, antes de la primera comida' : 'Antes de cada comida'}</small></span>
@@ -419,6 +476,70 @@ function vistaEditar() {
   <p class="nota">Los cambios se guardan solo en este móvil. Al cambiar las listas cambia el sorteo de los próximos días, así que ya no coincidirá con el de otras personas. Lo que te ha tocado hoy no cambia.</p>
   ${editadas() ? '<button type="button" class="btn ancho" data-fabrica>Volver a las listas de fábrica</button>' : ''}`;
 }
+
+function vistaTareas() {
+  const pend = pendientes(), hechas = TAREAS.filter(x => x.hecha).sort((a, b) => b.hecha.localeCompare(a.hecha));
+  return `
+  <p class="nota">Tu lista de cosas pendientes. Dos días por semana el requisito para comer será tachar tareas de aquí (hasta ${TAREAS_POR_DIA}, empezando por arriba). Las que taches ya no vuelven a salir.</p>
+  <form id="f-tarea" class="nueva-tarea" autocomplete="off">
+    <input name="t" maxlength="80" placeholder="Nueva tarea, p. ej. llamar al dentista" required>
+    <button type="submit" class="btn primario">Añadir</button></form>
+  ${pend.length ? `<section class="card lista-tareas">${pend.map((x, i) => `<div class="fila-tarea">
+    <button type="button" class="btn icono" data-subir-tarea="${esc(x.id)}" ${i ? '' : 'disabled'} aria-label="Subir «${esc(x.t)}»">↑</button>
+    <button type="button" class="txt" data-editar-tarea="${esc(x.id)}">${esc(x.t)}</button>
+    <button type="button" class="btn icono" data-hecha-tarea="${esc(x.id)}" aria-label="Marcar «${esc(x.t)}» como hecha">✓</button></div>`).join('')}</section>`
+    : '<p class="vacio">No tienes tareas pendientes. Mientras la lista esté vacía, el requisito de tareas no sale.</p>'}
+  ${hechas.length ? `<details class="hechas"><summary>Hechas (${hechas.length})</summary><section class="card lista-tareas">${hechas.map(x => `<div class="fila-tarea hecha">
+    <span class="txt">${esc(x.t)}<small>${fechaLarga(x.hecha)}</small></span>
+    <button type="button" class="btn icono" data-recuperar-tarea="${esc(x.id)}" aria-label="Volver a poner «${esc(x.t)}» como pendiente">↩</button>
+    <button type="button" class="btn icono" data-borrar-tarea="${esc(x.id)}" aria-label="Borrar «${esc(x.t)}»">🗑</button></div>`).join('')}</section></details>` : ''}`;
+}
+function formTarea(id) {
+  const t = TAREAS.find(x => x.id === id);
+  if (!t) return;
+  hoja(`<div class="hoja-cab"><h2>Editar tarea</h2><button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button></div>
+    <form id="f-editar-tarea" class="form-editar" autocomplete="off">
+      <label class="campo"><span>Tarea</span><input name="t" value="${esc(t.t)}" maxlength="80" required></label>
+      <div class="fila-btns"><button type="button" class="btn peligro" data-borrar-esta>Borrar</button>
+        <button type="submit" class="btn primario">Guardar</button></div></form>`, ev => {
+    if (!ev.target.closest('[data-borrar-esta]') || !confirm(`¿Borrar «${t.t}»?`)) return;
+    TAREAS = TAREAS.filter(x => x !== t); guardarTareas(); cerrarHoja(); render(); toast('Tarea borrada');
+  });
+  const f = $('#f-editar-tarea');
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const v = f.t.value.trim();
+    if (!v) return;
+    t.t = v; guardarTareas(); cerrarHoja(); render(); toast('Guardada');
+  };
+}
+document.addEventListener('submit', ev => {
+  if (ev.target.id !== 'f-tarea') return;
+  ev.preventDefault();
+  const v = ev.target.t.value.trim();
+  if (!v) return;
+  TAREAS.push({ id: 't' + Date.now().toString(36), t: v });
+  guardarTareas(); render();
+  $('#f-tarea input')?.focus();
+  toast('Tarea añadida');
+});
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('main [data-subir-tarea], main [data-editar-tarea], main [data-hecha-tarea], main [data-recuperar-tarea], main [data-borrar-tarea]');
+  if (!b) return;
+  const d = b.dataset, id = d.subirTarea || d.editarTarea || d.hechaTarea || d.recuperarTarea || d.borrarTarea;
+  const t = TAREAS.find(x => x.id === id);
+  if (!t) return;
+  if (d.editarTarea) return formTarea(id);
+  if (d.subirTarea) {
+    const pend = pendientes(), i = pend.indexOf(t);
+    if (i < 1) return;
+    const a = TAREAS.indexOf(pend[i - 1]), j = TAREAS.indexOf(t);
+    [TAREAS[a], TAREAS[j]] = [TAREAS[j], TAREAS[a]];
+  } else if (d.hechaTarea) { t.hecha = hoy(); toast('¡Hecha!'); }
+  else if (d.recuperarTarea) { delete t.hecha; toast('Vuelve a estar pendiente'); }
+  else if (d.borrarTarea) { if (!confirm(`¿Borrar «${t.t}»?`)) return; TAREAS = TAREAS.filter(x => x !== t); }
+  guardarTareas(); render();
+});
 
 function formEditar(i) {
   const esR = pestEditar === 'retos', lista = esR ? LR : LQ;
@@ -543,6 +664,18 @@ function enlazar() {
     render();
     toast(reqDe(k).cuando === 'primera' ? '🏹 ¡Comida cazada! Ya puedes comer.' : '🍽️ Te has ganado esta comida. ¡A comer!');
   };
+  $$('main [data-tarea]').forEach(b => b.onclick = () => {
+    const t = TAREAS.find(x => x.id === b.dataset.tarea);
+    if (!t) return toast('Esa tarea ya no está en tu lista');
+    const marcar = !t.hecha;
+    t.hecha = marcar ? k : undefined;
+    if (!marcar) delete t.hecha;
+    guardarTareas();
+    cambiarDia(k, d => { d.comidas = marcar ? [...(d.comidas || []), horaAhora()] : (d.comidas || []).slice(0, -1); });
+    render();
+    if (marcar) toast(tareasDe(k).every(x => x.hecha) ? '🎉 ¡Todas las tareas hechas! A comer.' : '🍽️ Tarea tachada: te has ganado una comida.');
+  });
+  $$('main [data-ir-tareas]').forEach(a => a.onclick = () => { pestEditar = 'tareas'; });
   const qc = $('[data-quitar-comida]');
   if (qc) qc.onclick = () => { cambiarDia(k, d => { d.comidas = (d.comidas || []).slice(0, -1); }); render(); };
   $$('main [data-res]').forEach(b => b.onclick = () => {
@@ -561,7 +694,7 @@ function enlazar() {
   });
   const ex = $('#exportar');
   if (ex) ex.onclick = () => {
-    const blob = new Blob([JSON.stringify({ app: 'supervivencia', formato: 1, inicio: inicio(), dias: DIAS, misRetos: leer('misRetos', null), misRequisitos: leer('misRequisitos', null), perfil: leer('perfil', null) }, null, 1)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'supervivencia', formato: 1, inicio: inicio(), dias: DIAS, misRetos: leer('misRetos', null), misRequisitos: leer('misRequisitos', null), perfil: leer('perfil', null), tareas: TAREAS }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `supervivencia-${hoy()}.json`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -574,6 +707,7 @@ function enlazar() {
       DIAS = { ...DIAS, ...j.dias }; guardar('dias', DIAS);
       if (j.inicio && j.inicio < inicio()) guardar('inicio', j.inicio);
       if (j.perfil && typeof j.perfil === 'object') guardar('perfil', j.perfil);
+      if (Array.isArray(j.tareas)) { const ids = new Set(TAREAS.map(x => x.id)); TAREAS = [...TAREAS, ...j.tareas.filter(x => x?.id && x.t && !ids.has(x.id))]; guardarTareas(); }
       if (Array.isArray(j.misRetos) || Array.isArray(j.misRequisitos)) guardarListas(Array.isArray(j.misRetos) ? j.misRetos : null, Array.isArray(j.misRequisitos) ? j.misRequisitos : null);
       toast('Copia recuperada'); render();
     } catch { toast('Ese archivo no es una copia de Supervivencia'); }

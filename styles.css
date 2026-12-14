@@ -308,3 +308,24 @@ details > * + * { margin-top: 10px; }
 .saga .check { color: var(--accent); font-weight: 800; font-size: 20px; }
 .historia p:last-child, .historia p:nth-child(2) { font-style: normal; }
 .historia p:nth-child(2) { line-height: 1.55; }
+
+/* Tus tareas */
+.segmentos.tres { grid-template-columns: repeat(3, 1fr); }
+.segmentos.tres button { font-size: 14px; padding: 10px 2px; }
+.tareas-hoy { display: grid; gap: 6px; }
+.tarea { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 12px; text-align: left;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; font-size: 16px; cursor: pointer; }
+.tarea .caja { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--ok); display: grid; place-items: center; color: var(--on-accent); font-weight: 800; }
+.tarea.on { background: var(--ok-soft); border-color: transparent; }
+.tarea.on .caja { background: var(--ok); }
+.tarea.on span:last-child { text-decoration: line-through; color: var(--muted); }
+.nueva-tarea { display: flex; gap: 8px; margin: 12px 0; }
+.nueva-tarea input { flex: 1; min-width: 0; }
+.lista-tareas { padding: 4px 8px; }
+.fila-tarea { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.fila-tarea:first-child { border-top: 0; }
+.fila-tarea .txt { flex: 1; min-width: 0; text-align: left; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; padding: 8px 4px; cursor: pointer; overflow-wrap: anywhere; }
+.fila-tarea.hecha .txt { color: var(--muted); text-decoration: line-through; cursor: default; }
+.fila-tarea .txt small { display: block; text-decoration: none; font-size: 12px; }
+.hechas { margin-top: 12px; }
+.hechas summary { cursor: pointer; color: var(--text2); font-weight: 600; padding: 8px 0; }
