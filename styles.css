@@ -241,3 +241,26 @@ textarea { resize: vertical; }
   .fila-kcal { grid-template-columns: 1fr 76px; }
   .fila-kcal .btn { grid-column: 1 / -1; }
 }
+
+/* v2: cambios, requisito para comer, piezas y bocados */
+.cambio { justify-self: center; background: transparent; border-style: dashed; color: var(--text2); margin-top: -4px; }
+.cambio small { font-weight: 500; color: var(--muted); }
+.sin-cambios { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.requisito { display: grid; gap: 12px; border: 2px solid var(--ok); }
+.requisito .cambio { margin-top: 0; }
+.req { display: flex; gap: 14px; align-items: flex-start; }
+.req .emoji { font-size: 32px; line-height: 1; width: 56px; height: 56px; display: grid; place-items: center; background: var(--ok-soft); border-radius: 14px; flex: none; }
+.req .tipo { color: var(--ok); }
+.req h3 { font-size: 19px; margin: 2px 0 4px; }
+.req p { margin: 0; color: var(--text2); }
+.manana .req, .hoja .req { padding-top: 4px; }
+.ganado { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.enlace { border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 0 4px; }
+.piezas { display: grid; gap: 12px; }
+.fichas { display: flex; flex-wrap: wrap; gap: 6px; }
+.fichas i { width: 22px; height: 22px; border-radius: 50%; background: var(--pend); }
+.fichas i.on { background: var(--ok); }
+.fichas i.pasado { background: var(--ko); }
+.btn:disabled { opacity: .45; cursor: default; }
+.grande-btn { min-height: 56px; font-size: 18px; }
+.bocado b { font-variant-numeric: tabular-nums; }
