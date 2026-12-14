@@ -58,6 +58,22 @@ function opciones(lista, base, sal, k) {
 }
 /* Las listas: las de fábrica (retos.js) o las que el usuario ha editado en este móvil */
 let LR = leer('misRetos', null) || RETOS, LQ = leer('misRequisitos', null) || REQUISITOS;
+// v8: los ejercicios de fuerza pasan a la multiestación. En las listas editadas, se actualizan los que no se habían tocado.
+if (!leer('migr8', false) && Array.isArray(leer('misRequisitos', null))) {
+  const viejos = {
+    sentadillas: 'Antes de cada comida, 20 sentadillas.',
+    flexiones: 'Antes de cada comida, 15 flexiones (o 25 con las rodillas apoyadas).',
+    zancadas: 'Antes de cada comida, 20 zancadas (10 con cada pierna).',
+    circuito: 'Antes de cada comida: 10 sentadillas, 10 flexiones y 20 saltos de tijera.',
+    recluta: 'Antes de la primera comida, 100 sentadillas en total (en las series que necesites).',
+    'flexiones-50': 'Antes de la primera comida, 50 flexiones en total (en las series que necesites).',
+    gimnasio: 'No comes nada hasta haber hecho tu entreno de gimnasio completo.',
+  };
+  const nueva = LQ.map(q => viejos[q.id] && q.texto === viejos[q.id] ? { ...REQUISITOS.find(x => x.id === q.id) } : q);
+  for (const id of ['jalon', 'remo']) if (!nueva.some(q => q.id === id)) nueva.push({ ...REQUISITOS.find(x => x.id === id) });
+  LQ = nueva; guardar('misRequisitos', nueva);
+}
+guardar('migr8', true);
 const editadas = () => !!(leer('misRetos', null) || leer('misRequisitos', null));
 function guardarListas(retos, reqs) {
   if (retos) { LR = retos; guardar('misRetos', retos); }
@@ -324,7 +340,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v7 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v8 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */

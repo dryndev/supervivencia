@@ -95,22 +95,24 @@ const RETOS = [
 // Las escaleras son siempre las de la planta principal a la de arriba. Nada de cocina ni salón.
 const REQUISITOS = [
   // ---------- Antes de cada comida ----------
-  { id: 'sentadillas', e: '🏋️', t: '20 sentadillas', cuando: 'cada', texto: 'Antes de cada comida, 20 sentadillas.' },
-  { id: 'flexiones', e: '💪', t: '15 flexiones', cuando: 'cada', texto: 'Antes de cada comida, 15 flexiones (o 25 con las rodillas apoyadas).' },
+  { id: 'sentadillas', e: '🦵', t: 'Extensión de cuádriceps', cuando: 'cada', texto: 'Antes de cada comida, 15 extensiones de cuádriceps en la multiestación.' },
+  { id: 'flexiones', e: '💪', t: 'Press de pecho', cuando: 'cada', texto: 'Antes de cada comida, 15 repeticiones de press de pecho en la multiestación.' },
+  { id: 'jalon', e: '🪢', t: 'Jalón al pecho', cuando: 'cada', texto: 'Antes de cada comida, 15 jalones al pecho en la polea alta de la multiestación.' },
   { id: 'escaleras', e: '🪜', t: 'Escaleras', cuando: 'cada', texto: 'Antes de cada comida, subes de la planta principal a la de arriba y vuelves a bajar 5 veces.' },
   { id: 'paseo', e: '🚶', t: 'Paseo de 15 minutos', cuando: 'cada', texto: 'Antes de cada comida, andas 15 minutos (fuera o por casa).' },
   { id: 'saltos', e: '⭐', t: '50 saltos de tijera', cuando: 'cada', texto: 'Antes de cada comida, 50 saltos de tijera.' },
-  { id: 'zancadas', e: '🦵', t: '20 zancadas', cuando: 'cada', texto: 'Antes de cada comida, 20 zancadas (10 con cada pierna).' },
+  { id: 'zancadas', e: '🦿', t: 'Curl femoral', cuando: 'cada', texto: 'Antes de cada comida, 15 curls femorales en la multiestación.' },
   { id: 'burpees', e: '🔥', t: '10 burpees', cuando: 'cada', texto: 'Antes de cada comida, 10 burpees.' },
-  { id: 'circuito', e: '🤸', t: 'Mini circuito', cuando: 'cada', texto: 'Antes de cada comida: 10 sentadillas, 10 flexiones y 20 saltos de tijera.' },
+  { id: 'circuito', e: '🤸', t: 'Mini circuito', cuando: 'cada', texto: 'Antes de cada comida, en la multiestación: 10 de press de pecho, 10 jalones al pecho y 10 extensiones de cuádriceps.' },
 
   // ---------- Una vez, antes de la primera comida ----------
   { id: 'cazador', e: '🏹', t: 'El cazador', cuando: 'primera', texto: 'No puedes comer nada hasta haber andado 15.000 pasos. Primero se caza, luego se come.' },
   { id: 'sherpa', e: '🏔️', t: 'El sherpa', cuando: 'primera', texto: 'Antes de la primera comida, subes de la planta principal a la de arriba y vuelves a bajar 20 veces.' },
   { id: 'explorador', e: '🧭', t: 'El explorador', cuando: 'primera', texto: 'Antes de la primera comida, sales a andar una hora seguida, sin parar.' },
-  { id: 'recluta', e: '🪖', t: 'El recluta', cuando: 'primera', texto: 'Antes de la primera comida, 100 sentadillas en total (en las series que necesites).' },
-  { id: 'flexiones-50', e: '🦾', t: 'Cincuenta flexiones', cuando: 'primera', texto: 'Antes de la primera comida, 50 flexiones en total (en las series que necesites).' },
-  { id: 'gimnasio', e: '🏟️', t: 'Primero, el entreno', cuando: 'primera', texto: 'No comes nada hasta haber hecho tu entreno de gimnasio completo.' },
+  { id: 'recluta', e: '🪖', t: 'El recluta', cuando: 'primera', texto: 'Antes de la primera comida, 80 extensiones de cuádriceps en la multiestación, en las series que necesites.' },
+  { id: 'flexiones-50', e: '🦾', t: 'Pecho de acero', cuando: 'primera', texto: 'Antes de la primera comida, 60 repeticiones de press de pecho en la multiestación, en las series que necesites.' },
+  { id: 'remo', e: '🚣', t: 'El remero', cuando: 'primera', texto: 'Antes de la primera comida, 60 remos sentado en la polea baja de la multiestación, en las series que necesites.' },
+  { id: 'gimnasio', e: '🏟️', t: 'Primero, el entreno', cuando: 'primera', texto: 'No comes nada hasta haber hecho un entreno completo en la multiestación: pecho, espalda, piernas y brazos.' },
   { id: 'dormitorio', e: '🛏️', t: 'Dormitorio de revista', cuando: 'primera', texto: 'Antes de la primera comida, haces la cama y recoges tu dormitorio entero: nada por el suelo ni encima de las sillas.' },
   { id: 'bano', e: '🚽', t: 'Baño limpio', cuando: 'primera', texto: 'Antes de la primera comida, limpias el baño: lavabo, váter, ducha y espejo.' },
   { id: 'basura', e: '🗑️', t: 'Patrulla de basura', cuando: 'primera', texto: 'Antes de la primera comida, vacías todas las papeleras de casa y bajas la basura y el reciclaje al contenedor.' },
@@ -184,7 +186,8 @@ const SAGAS = {
     // Requisitos: el esfuerzo que hay que hacer en la historia. La app añade detrás su equivalente real (el texto del requisito).
     requisitos: {
       'sentadillas': 'Cada comida se paga acarreando agua: bajar a la fuente y subir con los cubos llenos.',
-      'flexiones': 'Antes de cada comida toca remar en la balsa hasta las nasas y volver.',
+      'flexiones': 'Antes de cada comida toca empujar la balsa mar adentro, contra las olas, para echar las redes.',
+      'jalon': 'Cada comida está en lo alto de las palmeras: tendrás que trepar por los troncos hasta los cocos.',
       'escaleras': 'Guardas la comida en lo alto del acantilado, lejos de los cangrejos. Cada vez que quieras comer, tendrás que trepar hasta ella.',
       'paseo': 'Cada comida exige recorrer la playa recogiendo lo que ha traído la marea.',
       'saltos': 'Antes de cada comida hay que avivar la hoguera de señales cortando y acarreando leña.',
@@ -196,6 +199,7 @@ const SAGAS = {
       'explorador': 'Antes de comer toca explorar el interior de la isla en busca de nuevas fuentes de comida.',
       'recluta': 'El pozo se ha llenado de arena. Antes de comer tendrás que cavar uno nuevo.',
       'flexiones-50': 'La marea ha varado la balsa en las rocas. Antes de comer tendrás que arrastrarla de vuelta al agua.',
+      'remo': 'Los peces se han ido al otro lado del arrecife. Antes de comer toca remar hasta allí y volver con la captura.',
       'gimnasio': 'Antes de comer te espera una jornada completa de trabajo duro: talar, cargar y construir.',
       'dormitorio': 'El viento de anoche lo ha revuelto todo. Antes de comer toca rehacer el refugio por dentro.',
       'bano': 'Antes de comer toca limpiar a fondo la zona de agua dulce: si se contamina, no sobrevivirás.',
@@ -276,6 +280,7 @@ const SAGAS = {
     requisitos: {
       'sentadillas': 'Cada comida se paga reforzando la barricada: levantar y colocar sacos de arena.',
       'flexiones': 'Antes de cada comida toca apuntalar la puerta con muebles pesados.',
+      'jalon': 'Las provisiones se guardan arriba, fuera de su alcance. Para cada comida tendrás que izarlas con la cuerda.',
       'escaleras': 'Las provisiones están arriba, en la habitación más segura. Cada vez que quieras comer, tendrás que subir a por ellas.',
       'paseo': 'Cada comida exige antes una ronda de vigilancia por el perímetro.',
       'saltos': 'Antes de cada comida hay que despejar el patio de escombros a toda prisa.',
@@ -287,6 +292,7 @@ const SAGAS = {
       'explorador': 'Antes de comer toca una patrulla larga para comprobar que la zona sigue despejada.',
       'recluta': 'Antes de comer hay que cavar una zanja de defensa alrededor de la casa.',
       'flexiones-50': 'Antes de comer toca empujar los coches abandonados para bloquear la calle.',
+      'remo': 'El botín de la incursión se quedó a dos calles. Antes de comer tendrás que arrastrar el carro de vuelta al refugio.',
       'gimnasio': 'Antes de comer toca el entrenamiento completo: quien no está en forma no sobrevive a una huida.',
       'dormitorio': 'Antes de comer hay que dejar el dormitorio listo para huir en cualquier momento: todo recogido y en su sitio.',
       'bano': 'Antes de comer toca desinfectar el baño a fondo: una infección ahora sería mortal.',
