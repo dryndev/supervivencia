@@ -67,6 +67,17 @@ function guardarListas(retos, reqs) {
 // Lo que tocó un día queda guardado (dias[k].or / .oq) para que editar las listas no cambie ni el día ni el historial
 const retosDia = k => dia(k).or || opciones(LR, sorteo(LR, 'supervivencia', k), 'cambio-reto', k);
 const reqsDia = k => dia(k).oq || opciones(LQ, sorteo(LQ, 'requisito', k), 'cambio-requisito', k);
+/** La historia del día: comienzo + gancho del reto + gancho del requisito + final (iguales todo el día) */
+function historia(k) {
+  const r = retoDe(k), q = reqDe(k), rnd = mulberry32(hash('historia/' + k)), elige = a => a[Math.floor(rnd() * a.length)];
+  const n = Math.max(1, Math.round((fechaDe(k) - fechaDe(inicio())) / 864e5) + 1);
+  return [
+    elige(HISTORIA_INICIO).replace('{n}', n),
+    conAzar(r.historia || HISTORIA_RETO[r.id] || `Lo único que te queda para sobrevivir: «${r.t}».`, r, k),
+    elige(HISTORIA_REQUISITO).replace('{t}', q.t),
+    elige(HISTORIA_FINAL),
+  ].join(' ');
+}
 /** Cambia {azar} por una de las opciones (la misma todo el día) */
 function conAzar(txt, o, k) {
   if (!o.azar?.length || !txt.includes('{azar}')) return txt;
@@ -75,7 +86,7 @@ function conAzar(txt, o, k) {
 }
 
 /* ---------- Datos ---------- */
-// dias = { 'YYYY-MM-DD': { ir, iq (cambios usados), res: 'ok'|'ko', kcal: [{v,n,h}], piezas, bocado (ms), comidas: ['12:30'], nota } }
+// dias = { 'YYYY-MM-DD': { ir, iq (cambios usados), res: 'ok'|'ko', piezas, bocado (ms), comidas: ['12:30'], nota } }
 let DIAS = leer('dias', {});
 const dia = k => DIAS[k] || {};
 const retoDe = k => retosDia(k)[dia(k).ir || 0];
@@ -90,8 +101,7 @@ function cambiarDia(k, f) {
 }
 if (!leer('inicio')) guardar('inicio', hoy());
 const inicio = () => leer('inicio', hoy());
-const tieneAlgo = d => d.res || d.nota || (d.comidas || []).length || (d.kcal || []).length || d.piezas;
-const kcalDe = k => (dia(k).kcal || []).reduce((a, x) => a + x.v, 0);
+const tieneAlgo = d => d.res || d.nota || (d.comidas || []).length || d.piezas;
 
 function rachas() {
   let actual = 0, mejor = 0, run = 0;
@@ -154,22 +164,6 @@ function botonCambio(k, campo) {
     : `<p class="sin-cambios">🔒 Sin cambios: este toca cumplirlo sí o sí.</p>`;
 }
 
-function bloqueKcal(r, k) {
-  if (!r.kcal) return '';
-  const lista = dia(k).kcal || [], total = kcalDe(k), quedan = r.kcal - total, pct = Math.min(100, total / r.kcal * 100);
-  return `<section class="card kcal">
-    <div class="kcal-cab"><h3>Raciones de hoy</h3><span class="${quedan < 0 ? 'pasado' : ''}">${total} / ${r.kcal} kcal</span></div>
-    <div class="barra"><i style="width:${pct}%" class="${quedan < 0 ? 'pasado' : ''}"></i></div>
-    <p class="nota">${quedan >= 0 ? `Te quedan <b>${quedan} kcal</b>.` : `Te has pasado <b>${-quedan} kcal</b>.`}</p>
-    <form id="f-kcal" class="fila-kcal" autocomplete="off">
-      <input name="n" placeholder="Qué (opcional)" maxlength="40">
-      <input name="v" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal" required>
-      <button class="btn primario" type="submit">Añadir</button>
-    </form>
-    ${lista.length ? `<ul class="lista-kcal">${lista.map((x, i) => `<li><span class="h">${esc(x.h || '')}</span><span>${esc(x.n || 'Sin nombre')}</span><b>${x.v}</b><button type="button" class="x" data-borrar="${i}" aria-label="Borrar">✕</button></li>`).join('')}</ul>` : ''}
-  </section>`;
-}
-
 function bloquePiezas(r, k) {
   if (!r.piezas) return '';
   const n = dia(k).piezas || 0, quedan = r.piezas - n;
@@ -208,17 +202,20 @@ function bloqueResultado(k, esHoy) {
 /* ---------- Vistas ---------- */
 function vistaHoy() {
   const k = hoy();
-  if (!dia(k).or) cambiarDia(k, d => { d.or = retosDia(k); d.oq = reqsDia(k); });   // lo que tocó hoy ya no cambia
+  // Lo que tocó hoy ya no cambia (pero si editas uno de esos retos o requisitos, se ve con tus cambios)
+  const al = (ops, lista) => ops.map(x => lista.find(y => y.id === x.id) || x);
+  const or = al(retosDia(k), LR), oq = al(reqsDia(k), LQ);
+  if (JSON.stringify([or, oq]) !== JSON.stringify([dia(k).or, dia(k).oq])) cambiarDia(k, d => { d.or = or; d.oq = oq; });
   const r = retoDe(k), manana = sumarDias(k, 1), revelado = new Date().getHours() >= HORA_REVELAR;
   const { actual } = rachas();
   return `
   <header class="cab"><div><p class="sub">Día ${numDia(k) + 1} · ${fechaLarga(k)}</p><h1>El reto de hoy</h1></div>
     ${actual ? `<span class="racha" title="Racha de días superados">🔥 ${actual}</span>` : ''}</header>
+  <section class="historia"><p class="sub">📜 La historia de hoy</p><p>${esc(historia(k))}</p></section>
   ${tarjetaReto(r, { grande: true, k })}
   ${botonCambio(k, 'ir')}
   <div id="reloj">${reloj(r, k)}</div>
   ${bloquePiezas(r, k)}
-  ${bloqueKcal(r, k)}
   ${bloqueRequisito(k)}
   ${bloqueResultado(k, true)}
   <section class="card">
@@ -298,7 +295,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v4 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v5 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -312,9 +309,8 @@ function abrirDia(k) {
       : `<p class="secreto">🔒 Este reto todavía es secreto.<br><small>Se revela la víspera a las ${HORA_REVELAR}:00.</small></p>`;
   } else {
     const r = retoDe(k), d = dia(k);
-    cuerpo = `${tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
+    cuerpo = `<section class="historia"><p>${esc(historia(k))}</p></section>${tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
       ${d.ir || d.iq ? `<p class="nota">Cambiaste ${[d.ir && `el reto ${d.ir === 1 ? 'una vez' : 'dos veces'}`, d.iq && `el requisito ${d.iq === 1 ? 'una vez' : 'dos veces'}`].filter(Boolean).join(' y ')}.</p>` : ''}
-      ${r.kcal && kcalDe(k) ? `<p class="nota">Apuntaste ${kcalDe(k)} de ${r.kcal} kcal.</p>` : ''}
       ${r.piezas && d.piezas ? `<p class="nota">Comiste ${d.piezas} de ${r.piezas}.</p>` : ''}
       ${(d.comidas || []).length ? `<p class="nota">Comidas ganadas: ${d.comidas.join(' · ')}</p>` : ''}
       ${d.nota ? `<p class="nota-dia">${esc(d.nota)}</p>` : ''}
@@ -389,11 +385,11 @@ function formEditar(i) {
       <label class="campo"><span>Dificultad</span><select name="d">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${o.d === n ? 'selected' : ''}>${'💀'.repeat(n)}</option>`).join('')}</select></label></div>
     <label class="campo"><span>Reglas (una por línea)</span><textarea name="reglas" rows="4" required>${esc((o.reglas || []).join('\n'))}</textarea></label>
     <label class="campo"><span>Consejo (opcional)</span><textarea name="tip" rows="2">${esc(o.tip || '')}</textarea></label>
-    <details ${o.ventana || o.kcal || o.piezas || o.bocado ? 'open' : ''}><summary>Herramientas de la app (opcional)</summary>
+    <label class="campo"><span>Su parte de la historia (opcional)</span><textarea name="historia" rows="2" placeholder="Del barco solo se salvó la nevera… llena de yogures.">${esc(o.historia || HISTORIA_RETO[o.id] || '')}</textarea></label>
+    <details ${o.ventana || o.piezas || o.bocado ? 'open' : ''}><summary>Herramientas de la app (opcional)</summary>
       <p class="nota">Horas para comer: la app muestra si la cocina está abierta. Contador: para retos de «como mucho N cosas». Bocados: temporizador entre bocado y bocado.</p>
       <div class="dos-col">${num('desde', 'Comer desde (hora)', o.ventana?.[0], 'p. ej. 14')}${num('hasta', 'Comer hasta (hora)', o.ventana?.[1], 'p. ej. 20')}</div>
       <div class="dos-col">${num('piezas', 'Contador (cuántas)', o.piezas, 'p. ej. 3')}${num('bocado', 'Minutos entre bocados', o.bocado, 'p. ej. 5')}</div>
-      ${num('kcal', 'Límite de kcal', o.kcal, 'p. ej. 1300')}
     </details>`
     : `<label class="campo"><span>Cuándo</span><select name="cuando">
         <option value="primera" ${o.cuando === 'primera' ? 'selected' : ''}>Una vez, antes de la primera comida</option>
@@ -425,10 +421,11 @@ function formEditar(i) {
     const nuevo = { ...o, id: o.id || 'mio-' + Date.now().toString(36), e: f.e.value.trim(), t: f.t.value.trim(), azar: lineas(f.azar.value) };
     if (!nuevo.azar.length) delete nuevo.azar;
     if (esR) {
-      Object.assign(nuevo, { tipo: f.tipo.value, d: Number(f.d.value), reglas: lineas(f.reglas.value), tip: f.tip.value.trim() || undefined });
+      Object.assign(nuevo, { tipo: f.tipo.value, d: Number(f.d.value), reglas: lineas(f.reglas.value), tip: f.tip.value.trim() || undefined, historia: f.historia.value.trim() || undefined });
       const de = n('desde'), ha = n('hasta');
       nuevo.ventana = de != null || ha != null ? [Math.min(de ?? 0, 24), Math.min(ha ?? 24, 24)] : undefined;
-      for (const x of ['piezas', 'bocado', 'kcal']) nuevo[x] = n(x);
+      for (const x of ['piezas', 'bocado']) nuevo[x] = n(x);
+      delete nuevo.kcal;
       if (!nuevo.reglas.length) return toast('Escribe al menos una regla');
       if (nuevo.ventana && nuevo.ventana[0] >= nuevo.ventana[1]) return toast('La hora de empezar tiene que ser antes que la de terminar');
     } else {
@@ -474,20 +471,6 @@ function render() {
 
 function enlazar() {
   const k = hoy();
-  const fk = $('#f-kcal');
-  if (fk) fk.onsubmit = ev => {
-    ev.preventDefault();
-    const v = Math.round(Number(fk.v.value));
-    if (!(v > 0)) return;
-    cambiarDia(k, d => { d.kcal = [...(d.kcal || []), { v, n: fk.n.value.trim(), h: horaAhora() }]; });
-    render();
-    $('#f-kcal [name=v]')?.focus();
-  };
-  $$('[data-borrar]').forEach(b => b.onclick = () => {
-    const i = Number(b.dataset.borrar);
-    cambiarDia(k, d => { d.kcal = (d.kcal || []).filter((_, j) => j !== i); });
-    render();
-  });
   $$('[data-pieza]').forEach(b => b.onclick = () => {
     cambiarDia(k, d => { d.piezas = Math.max(0, (d.piezas || 0) + Number(b.dataset.pieza)); });
     render();

@@ -286,3 +286,9 @@ details > * + * { margin-top: 10px; }
 .form-editar small.nota { font-size: 13px; }
 .btn.peligro { color: var(--ko); border-color: var(--ko); background: transparent; }
 .nav a { flex-basis: 110px; }
+
+/* v5: historia del día */
+.historia { display: grid; gap: 6px; padding: 14px 16px; border-radius: var(--radius); background: var(--accent-soft); }
+.historia p { margin: 0; }
+.historia p:last-child { font-style: italic; line-height: 1.5; }
+.hoja .historia { background: var(--bg); }
