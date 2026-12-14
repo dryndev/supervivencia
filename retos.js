@@ -67,8 +67,6 @@ const RETOS = [
     reglas: ['Estás en la mazmorra: solo pan y agua.', 'Como mucho una barra de pan en todo el día. Sin nada dentro ni encima.'] },
   { id: 'arroz', e: '🍚', t: 'Cuenco de arroz', tipo: 'mono', d: 4, piezas: 3,
     reglas: ['Solo arroz blanco cocido, con sal y especias.', 'Como mucho 3 cuencos pequeños en todo el día.'] },
-  { id: 'avena', e: '🥣', t: 'Gachas del explorador', tipo: 'mono', d: 3, piezas: 3,
-    reglas: ['Solo copos de avena cocidos con agua.', 'Tres raciones de 50 g en todo el día. Canela permitida; azúcar, no.'] },
   { id: 'verde', e: '🟢', t: 'Día verde', tipo: 'mono', d: 3,
     reglas: ['Solo puedes comer cosas que sean verdes por dentro y por fuera.', 'Lechuga, brócoli, pepino, calabacín, kiwi, uvas verdes, guisantes…'] },
 
@@ -88,28 +86,39 @@ const RETOS = [
     reglas: ['En todo el día solo puedes comer 10 cosas.', 'Una cosa es un huevo, una fruta, un yogur, una loncha, una rebanada de pan, un puñado…'] },
   { id: 'cinco-bocados', e: '✋', t: 'Cinco bocados', tipo: 'prueba', d: 5,
     reglas: ['En cada comida solo puedes dar cinco bocados.', 'Tres comidas como mucho.'] },
-  { id: 'cucharilla', e: '🥄', t: 'Cucharilla y reloj', tipo: 'prueba', d: 3,
-    reglas: ['Todo se come con una cucharilla de café.', 'Cada comida dura 10 minutos como máximo: lo que no te dé tiempo, se queda.'] },
 ];
 
 // REQUISITOS para poder comer: lo que hay que hacer antes de comer algo.
 //   cuando: 'cada' (antes de cada comida) o 'primera' (una vez, antes de la primera comida del día)
+//   pasos: tareas en orden, una antes de cada comida (cuando se acaban, no hay más comidas ese día)
+// Las escaleras son siempre las de la planta principal a la de arriba. Nada de cocina ni salón.
 const REQUISITOS = [
+  // ---------- Antes de cada comida ----------
   { id: 'sentadillas', e: '🏋️', t: '20 sentadillas', cuando: 'cada', texto: 'Antes de cada comida, 20 sentadillas.' },
   { id: 'flexiones', e: '💪', t: '15 flexiones', cuando: 'cada', texto: 'Antes de cada comida, 15 flexiones (o 25 con las rodillas apoyadas).' },
-  { id: 'plancha', e: '🧱', t: 'Plancha', cuando: 'cada', texto: 'Antes de cada comida, 2 series de 45 segundos de plancha.' },
-  { id: 'escaleras', e: '🪜', t: 'Escaleras', cuando: 'cada', texto: 'Antes de cada comida, subes y bajas todas las escaleras de casa 5 veces.' },
+  { id: 'escaleras', e: '🪜', t: 'Escaleras', cuando: 'cada', texto: 'Antes de cada comida, subes de la planta principal a la de arriba y vuelves a bajar 5 veces.' },
   { id: 'paseo', e: '🚶', t: 'Paseo de 15 minutos', cuando: 'cada', texto: 'Antes de cada comida, andas 15 minutos (fuera o por casa).' },
   { id: 'saltos', e: '⭐', t: '50 saltos de tijera', cuando: 'cada', texto: 'Antes de cada comida, 50 saltos de tijera.' },
   { id: 'zancadas', e: '🦵', t: '20 zancadas', cuando: 'cada', texto: 'Antes de cada comida, 20 zancadas (10 con cada pierna).' },
   { id: 'burpees', e: '🔥', t: '10 burpees', cuando: 'cada', texto: 'Antes de cada comida, 10 burpees.' },
-  { id: 'pared', e: '🪑', t: 'Sentadilla en la pared', cuando: 'cada', texto: 'Antes de cada comida, 1 minuto de sentadilla contra la pared.' },
   { id: 'circuito', e: '🤸', t: 'Mini circuito', cuando: 'cada', texto: 'Antes de cada comida: 10 sentadillas, 10 flexiones y 20 saltos de tijera.' },
-  { id: 'oso', e: '🐻', t: 'Paseo del oso', cuando: 'cada', texto: 'Antes de cada comida, 1 minuto andando a cuatro patas (manos y pies, rodillas sin tocar el suelo).' },
-  { id: 'intendencia', e: '🧹', t: 'Intendencia del campamento', cuando: 'cada', texto: 'Antes de cada comida, una tarea de casa distinta: recoger una habitación, poner o tender una lavadora, fregar, barrer o aspirar, hacer la cama, sacar la basura…' },
-  { id: 'habitacion', e: '🛋️', t: 'Una habitación en orden', cuando: 'cada', texto: 'Antes de cada comida, recoges y ordenas una habitación entera (cada vez una distinta).' },
-  { id: 'colada', e: '🧺', t: 'Día de colada', cuando: 'cada', texto: 'Antes de cada comida, una tarea de ropa: poner una lavadora, tenderla, recogerla, doblarla o guardarla.' },
-  { id: 'cocina', e: '🧽', t: 'Cocina reluciente', cuando: 'cada', texto: 'Antes de cada comida, la cocina tiene que estar recogida y los platos fregados.' },
+  { id: 'colada', e: '🧺', t: 'Día de colada', cuando: 'cada', texto: 'Cada comida se gana con un paso de la colada, en este orden. Sin tarea, no hay comida.',
+    pasos: ['Poner una lavadora', 'Tender la ropa de esa lavadora', 'Recoger, doblar y guardar la ropa seca'] },
+
+  // ---------- Una vez, antes de la primera comida ----------
   { id: 'cazador', e: '🏹', t: 'El cazador', cuando: 'primera', texto: 'No puedes comer nada hasta haber andado 15.000 pasos. Primero se caza, luego se come.' },
-  { id: 'sherpa', e: '🏔️', t: 'El sherpa', cuando: 'primera', texto: 'Antes de la primera comida del día, subes y bajas las escaleras de casa 20 veces.' },
+  { id: 'sherpa', e: '🏔️', t: 'El sherpa', cuando: 'primera', texto: 'Antes de la primera comida, subes de la planta principal a la de arriba y vuelves a bajar 20 veces.' },
+  { id: 'explorador', e: '🧭', t: 'El explorador', cuando: 'primera', texto: 'Antes de la primera comida, sales a andar una hora seguida, sin parar.' },
+  { id: 'recluta', e: '🪖', t: 'El recluta', cuando: 'primera', texto: 'Antes de la primera comida, 100 sentadillas en total (en las series que necesites).' },
+  { id: 'flexiones-50', e: '🦾', t: 'Cincuenta flexiones', cuando: 'primera', texto: 'Antes de la primera comida, 50 flexiones en total (en las series que necesites).' },
+  { id: 'gimnasio', e: '🏟️', t: 'Primero, el entreno', cuando: 'primera', texto: 'No comes nada hasta haber hecho tu entreno de gimnasio completo.' },
+  { id: 'dormitorio', e: '🛏️', t: 'Dormitorio de revista', cuando: 'primera', texto: 'Antes de la primera comida, haces la cama y recoges tu dormitorio entero: nada por el suelo ni encima de las sillas.' },
+  { id: 'bano', e: '🚽', t: 'Baño limpio', cuando: 'primera', texto: 'Antes de la primera comida, limpias el baño: lavabo, váter, ducha y espejo.' },
+  { id: 'basura', e: '🗑️', t: 'Patrulla de basura', cuando: 'primera', texto: 'Antes de la primera comida, vacías todas las papeleras de casa y bajas la basura y el reciclaje al contenedor.' },
+  { id: 'aspirar', e: '🧹', t: 'Planta de arriba', cuando: 'primera', texto: 'Antes de la primera comida, aspiras o barres toda la planta de arriba.' },
+  { id: 'ropa', e: '👕', t: 'Ropa en su sitio', cuando: 'primera', texto: 'Antes de la primera comida, doblas y guardas toda la ropa limpia que haya en casa.' },
+  { id: 'cristales', e: '🪟', t: 'Cristales', cuando: 'primera', texto: 'Antes de la primera comida, limpias por dentro y por fuera los cristales de las ventanas de tu dormitorio.' },
+  { id: 'armario', e: '🚪', t: 'Armario en orden', cuando: 'primera', texto: 'Antes de la primera comida, vacías y vuelves a ordenar tu armario entero.' },
+  { id: 'cochera', e: '🚗', t: 'La cochera', cuando: 'primera', texto: 'Antes de la primera comida, ordenas y barres la cochera.' },
+  { id: 'coche', e: '🧽', t: 'Coche por dentro', cuando: 'primera', texto: 'Antes de la primera comida, limpias el coche por dentro: sacas los trastos y lo aspiras.' },
 ];

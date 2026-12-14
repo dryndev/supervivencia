@@ -127,7 +127,8 @@ function tarjetaReto(r, { grande = false } = {}) {
   </article>`;
 }
 const tarjetaReq = q => `<article class="req"><span class="emoji" aria-hidden="true">${q.e}</span>
-  <div><span class="tipo">Para poder comer</span><h3>${esc(q.t)}</h3><p>${esc(q.texto)}</p></div></article>`;
+  <div><span class="tipo">Para poder comer${q.cuando === 'primera' ? ' · una vez' : ''}</span><h3>${esc(q.t)}</h3><p>${esc(q.texto)}</p>
+  ${q.pasos ? `<ol class="pasos">${q.pasos.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}</div></article>`;
 
 /** Botón de cambiar (reto o requisito) */
 function botonCambio(k, campo) {
@@ -166,11 +167,12 @@ function bloquePiezas(r, k) {
 
 function bloqueRequisito(k) {
   const q = reqDe(k), comidas = dia(k).comidas || [];
-  const libre = q.cuando === 'primera' && comidas.length;
+  const libre = q.cuando === 'primera' && comidas.length, agotado = q.pasos && comidas.length >= q.pasos.length;
   return `<section class="card requisito">
     ${tarjetaReq(q)}
     ${libre ? `<p class="ganado">✅ Cumplido a las ${comidas[0]}. Ya puedes comer el resto del día (según tu reto).</p>`
-      : `<button type="button" class="btn primario ancho" data-comida>${q.cuando === 'primera' ? '✅ Hecho: ya puedo comer' : '✅ Hecho: me he ganado una comida'}</button>`}
+      : agotado ? `<p class="ganado">✅ Todas las tareas hechas. Hoy ya no hay más comidas.</p>`
+      : `<button type="button" class="btn primario ancho" data-comida>${q.pasos ? `✅ Hecho: ${esc(q.pasos[comidas.length].toLowerCase())}` : q.cuando === 'primera' ? '✅ Hecho: ya puedo comer' : '✅ Hecho: me he ganado una comida'}</button>`}
     ${q.cuando === 'cada' && comidas.length ? `<p class="nota">Comidas ganadas hoy: ${comidas.map(c => `<b>${c}</b>`).join(' · ')} <button type="button" class="enlace" data-quitar-comida>deshacer la última</button></p>` : ''}
     ${botonCambio(k, 'iq')}
   </section>`;
@@ -277,7 +279,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v2 · ${RETOS.length} retos · ${REQUISITOS.length} requisitos</p>`;
+  <p class="version">Supervivencia v3 · ${RETOS.length} retos · ${REQUISITOS.length} requisitos</p>`;
 }
 
 /* ---------- Hojas ---------- */
