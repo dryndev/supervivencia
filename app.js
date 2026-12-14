@@ -67,17 +67,36 @@ function guardarListas(retos, reqs) {
 // Lo que tocó un día queda guardado (dias[k].or / .oq) para que editar las listas no cambie ni el día ni el historial
 const retosDia = k => dia(k).or || opciones(LR, sorteo(LR, 'supervivencia', k), 'cambio-reto', k);
 const reqsDia = k => dia(k).oq || opciones(LQ, sorteo(LQ, 'requisito', k), 'cambio-requisito', k);
-/** La historia del día: comienzo + gancho del reto + gancho del requisito + final (iguales todo el día) */
+/* ---------- Sagas: la historia de cada día es un capítulo ---------- */
+// perfil = { saga: 'isla', inicios: { isla: 'YYYY-MM-DD', … } } (el capítulo 1 es el día en que empezaste esa saga)
+const perfil = () => leer('perfil', {});
+const sagaActual = () => SAGAS[perfil().saga] ? perfil().saga : Object.keys(SAGAS)[0];
+const sagaDe = k => SAGAS[dia(k).saga] ? dia(k).saga : sagaActual();
+function inicioSaga(id) { return perfil().inicios?.[id] || (id === Object.keys(SAGAS)[0] ? inicio() : hoy()); }
+function elegirSaga(id) {
+  const p = perfil();
+  p.saga = id;
+  p.inicios = { ...(p.inicios || {}) };
+  if (!p.inicios[id]) p.inicios[id] = inicioSaga(id);
+  guardar('perfil', p);
+}
+const capituloDe = k => Math.max(1, Math.round((fechaDe(k) - fechaDe(inicioSaga(sagaDe(k)))) / 864e5) + 1);
+/** Capítulo del día: comienzo (en orden) + la comida (según el reto) + el requisito + cierre (iguales todo el día) */
 function historia(k) {
-  const r = retoDe(k), q = reqDe(k), rnd = mulberry32(hash('historia/' + k)), elige = a => a[Math.floor(rnd() * a.length)];
-  const n = Math.max(1, Math.round((fechaDe(k) - fechaDe(inicio())) / 864e5) + 1);
+  const id = sagaDe(k), S = SAGAS[id], r = retoDe(k), q = reqDe(k), n = capituloDe(k);
+  const rnd = mulberry32(hash(`historia/${id}/${k}`)), elige = a => a[Math.floor(rnd() * a.length)];
   return [
-    elige(HISTORIA_INICIO).replace('{n}', n),
-    conAzar(r.historia || HISTORIA_RETO[r.id] || `Lo único que te queda para sobrevivir: «${r.t}».`, r, k),
-    elige(HISTORIA_REQUISITO).replace('{t}', q.t),
-    elige(HISTORIA_FINAL),
+    S.capitulos[(n - 1) % S.capitulos.length],
+    conAzar(r.historias?.[id] || S.retos[r.id] || S.generico.replace('{r}', r.t), r, k),
+    elige(S.requisito).replace('{t}', q.t),
+    elige(S.final),
   ].join(' ');
 }
+const bloqueHistoria = (k, titulo = true) => {
+  const S = SAGAS[sagaDe(k)];
+  return `<section class="historia"><p class="sub">${S.e} ${esc(S.nombre)} · Capítulo ${capituloDe(k)}</p><p>${esc(historia(k))}</p>
+    ${titulo ? '<a class="enlace-saga" href="#/perfil">Cambiar de saga</a>' : ''}</section>`;
+};
 /** Cambia {azar} por una de las opciones (la misma todo el día) */
 function conAzar(txt, o, k) {
   if (!o.azar?.length || !txt.includes('{azar}')) return txt;
@@ -205,13 +224,14 @@ function vistaHoy() {
   // Lo que tocó hoy ya no cambia (pero si editas uno de esos retos o requisitos, se ve con tus cambios)
   const al = (ops, lista) => ops.map(x => lista.find(y => y.id === x.id) || x);
   const or = al(retosDia(k), LR), oq = al(reqsDia(k), LQ);
-  if (JSON.stringify([or, oq]) !== JSON.stringify([dia(k).or, dia(k).oq])) cambiarDia(k, d => { d.or = or; d.oq = oq; });
+  const saga = sagaActual();
+  if (JSON.stringify([or, oq, saga]) !== JSON.stringify([dia(k).or, dia(k).oq, dia(k).saga])) cambiarDia(k, d => { d.or = or; d.oq = oq; d.saga = saga; });
   const r = retoDe(k), manana = sumarDias(k, 1), revelado = new Date().getHours() >= HORA_REVELAR;
   const { actual } = rachas();
   return `
   <header class="cab"><div><p class="sub">Día ${numDia(k) + 1} · ${fechaLarga(k)}</p><h1>El reto de hoy</h1></div>
     ${actual ? `<span class="racha" title="Racha de días superados">🔥 ${actual}</span>` : ''}</header>
-  <section class="historia"><p class="sub">📜 La historia de hoy</p><p>${esc(historia(k))}</p></section>
+  ${bloqueHistoria(k)}
   ${tarjetaReto(r, { grande: true, k })}
   ${botonCambio(k, 'ir')}
   <div id="reloj">${reloj(r, k)}</div>
@@ -271,7 +291,14 @@ function vistaDiario() {
 
 function vistaInfo() {
   return `
-  <header class="cab"><div><p class="sub">Supervivencia</p><h1>Cómo funciona</h1></div></header>
+  <header class="cab"><div><p class="sub">Supervivencia</p><h1>Tu perfil</h1></div></header>
+  <h2 class="sec">Tu saga</h2>
+  <p class="nota">La historia de cada día es un capítulo de la saga que elijas. Si cambias, lo que llevas de cada saga se guarda: al volver, sigues por tu capítulo.</p>
+  <section class="sagas">${Object.entries(SAGAS).map(([id, S]) => `<button type="button" class="saga ${sagaActual() === id ? 'on' : ''}" data-saga="${id}" aria-pressed="${sagaActual() === id}">
+    <span class="emoji" aria-hidden="true">${S.e}</span><span><b>${esc(S.nombre)}</b><small>${esc(S.desc)}</small>
+    ${perfil().inicios?.[id] || id === sagaActual() ? `<small class="cap">Vas por el capítulo ${Math.max(1, Math.round((fechaDe(hoy()) - fechaDe(inicioSaga(id))) / 864e5) + 1)}</small>` : ''}</span>
+    <span class="check" aria-hidden="true">${sagaActual() === id ? '✓' : ''}</span></button>`).join('')}</section>
+  <h2 class="sec">Cómo funciona</h2>
   <section class="card texto">
     <h3>🎲 Dos sorteos al día</h3>
     <p>Cada día a medianoche te tocan dos cosas: <b>el reto</b> (qué y cómo comes) y <b>el requisito para comer</b> (lo que tienes que hacer antes de poder comer: ejercicio, andar, escaleras, tareas de casa…).</p>
@@ -295,7 +322,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v5 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v6 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -309,7 +336,7 @@ function abrirDia(k) {
       : `<p class="secreto">🔒 Este reto todavía es secreto.<br><small>Se revela la víspera a las ${HORA_REVELAR}:00.</small></p>`;
   } else {
     const r = retoDe(k), d = dia(k);
-    cuerpo = `<section class="historia"><p>${esc(historia(k))}</p></section>${tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
+    cuerpo = `${bloqueHistoria(k, false)}${tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
       ${d.ir || d.iq ? `<p class="nota">Cambiaste ${[d.ir && `el reto ${d.ir === 1 ? 'una vez' : 'dos veces'}`, d.iq && `el requisito ${d.iq === 1 ? 'una vez' : 'dos veces'}`].filter(Boolean).join(' y ')}.</p>` : ''}
       ${r.piezas && d.piezas ? `<p class="nota">Comiste ${d.piezas} de ${r.piezas}.</p>` : ''}
       ${(d.comidas || []).length ? `<p class="nota">Comidas ganadas: ${d.comidas.join(' · ')}</p>` : ''}
@@ -385,7 +412,7 @@ function formEditar(i) {
       <label class="campo"><span>Dificultad</span><select name="d">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${o.d === n ? 'selected' : ''}>${'💀'.repeat(n)}</option>`).join('')}</select></label></div>
     <label class="campo"><span>Reglas (una por línea)</span><textarea name="reglas" rows="4" required>${esc((o.reglas || []).join('\n'))}</textarea></label>
     <label class="campo"><span>Consejo (opcional)</span><textarea name="tip" rows="2">${esc(o.tip || '')}</textarea></label>
-    <label class="campo"><span>Su parte de la historia (opcional)</span><textarea name="historia" rows="2" placeholder="Del barco solo se salvó la nevera… llena de yogures.">${esc(o.historia || HISTORIA_RETO[o.id] || '')}</textarea></label>
+    ${Object.entries(SAGAS).map(([id, S]) => `<label class="campo"><span>Su parte en «${esc(S.nombre)}» (opcional)</span><textarea name="historia-${id}" rows="2" placeholder="Qué pasa en la historia para que hoy toque este reto">${esc(o.historias?.[id] || S.retos[o.id] || '')}</textarea></label>`).join('')}
     <details ${o.ventana || o.piezas || o.bocado ? 'open' : ''}><summary>Herramientas de la app (opcional)</summary>
       <p class="nota">Horas para comer: la app muestra si la cocina está abierta. Contador: para retos de «como mucho N cosas». Bocados: temporizador entre bocado y bocado.</p>
       <div class="dos-col">${num('desde', 'Comer desde (hora)', o.ventana?.[0], 'p. ej. 14')}${num('hasta', 'Comer hasta (hora)', o.ventana?.[1], 'p. ej. 20')}</div>
@@ -421,7 +448,11 @@ function formEditar(i) {
     const nuevo = { ...o, id: o.id || 'mio-' + Date.now().toString(36), e: f.e.value.trim(), t: f.t.value.trim(), azar: lineas(f.azar.value) };
     if (!nuevo.azar.length) delete nuevo.azar;
     if (esR) {
-      Object.assign(nuevo, { tipo: f.tipo.value, d: Number(f.d.value), reglas: lineas(f.reglas.value), tip: f.tip.value.trim() || undefined, historia: f.historia.value.trim() || undefined });
+      Object.assign(nuevo, { tipo: f.tipo.value, d: Number(f.d.value), reglas: lineas(f.reglas.value), tip: f.tip.value.trim() || undefined });
+      delete nuevo.historia;
+      const hs = {};
+      for (const id in SAGAS) { const v = f['historia-' + id].value.trim(); if (v && v !== SAGAS[id].retos[o.id]) hs[id] = v; }
+      nuevo.historias = Object.keys(hs).length ? hs : undefined;
       const de = n('desde'), ha = n('hasta');
       nuevo.ventana = de != null || ha != null ? [Math.min(de ?? 0, 24), Math.min(ha ?? 24, 24)] : undefined;
       for (const x of ['piezas', 'bocado']) nuevo[x] = n(x);
@@ -454,8 +485,16 @@ document.addEventListener('click', ev => {
   }
 });
 
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('main [data-saga]');
+  if (!b || b.dataset.saga === sagaActual()) return;
+  elegirSaga(b.dataset.saga);
+  render();
+  toast(`Saga elegida: ${SAGAS[b.dataset.saga].nombre}`);
+});
+
 /* ---------- Render y eventos ---------- */
-const RUTAS = { '': vistaHoy, diario: vistaDiario, editar: vistaEditar, info: vistaInfo };
+const RUTAS = { '': vistaHoy, diario: vistaDiario, editar: vistaEditar, perfil: vistaInfo, info: vistaInfo };
 let diaPintado = null;
 function render() {
   const ruta = (location.hash.replace(/^#\/?/, '').split('/')[0]) || '';
@@ -463,8 +502,8 @@ function render() {
   diaPintado = hoy();
   const y = scrollY;
   $('#app').innerHTML = `<main>${vista()}</main>
-  <nav class="nav">${[['', '🏕️', 'Hoy'], ['diario', '📅', 'Diario'], ['editar', '✏️', 'Editar'], ['info', '🧭', 'Info']].map(([r, e, t]) =>
-    `<a href="#/${r}" class="${ruta === r || (!RUTAS[ruta] && !r) ? 'on' : ''}"><span aria-hidden="true">${e}</span>${t}</a>`).join('')}</nav>`;
+  <nav class="nav">${[['', '🏕️', 'Hoy'], ['diario', '📅', 'Diario'], ['editar', '✏️', 'Editar'], ['perfil', '👤', 'Perfil']].map(([r, e, t]) =>
+    `<a href="#/${r}" class="${ruta === r || (ruta === 'info' && r === 'perfil') || (!RUTAS[ruta] && !r) ? 'on' : ''}"><span aria-hidden="true">${e}</span>${t}</a>`).join('')}</nav>`;
   scrollTo(0, y);
   enlazar();
 }
@@ -500,7 +539,7 @@ function enlazar() {
   });
   const ex = $('#exportar');
   if (ex) ex.onclick = () => {
-    const blob = new Blob([JSON.stringify({ app: 'supervivencia', formato: 1, inicio: inicio(), dias: DIAS, misRetos: leer('misRetos', null), misRequisitos: leer('misRequisitos', null) }, null, 1)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'supervivencia', formato: 1, inicio: inicio(), dias: DIAS, misRetos: leer('misRetos', null), misRequisitos: leer('misRequisitos', null), perfil: leer('perfil', null) }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `supervivencia-${hoy()}.json`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -512,6 +551,7 @@ function enlazar() {
       if (j.app !== 'supervivencia' || typeof j.dias !== 'object') throw 0;
       DIAS = { ...DIAS, ...j.dias }; guardar('dias', DIAS);
       if (j.inicio && j.inicio < inicio()) guardar('inicio', j.inicio);
+      if (j.perfil && typeof j.perfil === 'object') guardar('perfil', j.perfil);
       if (Array.isArray(j.misRetos) || Array.isArray(j.misRequisitos)) guardarListas(Array.isArray(j.misRetos) ? j.misRetos : null, Array.isArray(j.misRequisitos) ? j.misRequisitos : null);
       toast('Copia recuperada'); render();
     } catch { toast('Ese archivo no es una copia de Supervivencia'); }

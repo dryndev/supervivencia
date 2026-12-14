@@ -292,3 +292,19 @@ details > * + * { margin-top: 10px; }
 .historia p { margin: 0; }
 .historia p:last-child { font-style: italic; line-height: 1.5; }
 .hoja .historia { background: var(--bg); }
+
+/* v6: sagas */
+.enlace-saga { font-size: 13px; color: var(--accent); justify-self: start; }
+.sagas { display: grid; gap: 10px; }
+.saga {
+  display: grid; grid-template-columns: 52px 1fr 24px; gap: 12px; align-items: center; text-align: left; width: 100%;
+  background: var(--card); color: var(--text); border: 2px solid var(--line); border-radius: var(--radius); padding: 14px; font: inherit; cursor: pointer;
+}
+.saga.on { border-color: var(--accent); background: var(--accent-soft); }
+.saga .emoji { font-size: 34px; text-align: center; }
+.saga b { display: block; font-size: 17px; }
+.saga small { display: block; color: var(--text2); font-size: 14px; margin-top: 2px; }
+.saga small.cap { color: var(--accent); font-weight: 600; font-size: 13px; }
+.saga .check { color: var(--accent); font-weight: 800; font-size: 20px; }
+.historia p:last-child, .historia p:nth-child(2) { font-style: normal; }
+.historia p:nth-child(2) { line-height: 1.55; }
