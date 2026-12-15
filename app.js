@@ -21,6 +21,7 @@ const sumarDias = (k, n) => { const d = fechaDe(k); d.setDate(d.getDate() + n); 
 const hoy = () => claveDe(new Date());
 const numDia = k => { const [y, m, d] = k.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(2026, 0, 1)) / 864e5); };
 const fechaLarga = k => fechaDe(k).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+const fechaCorta = k => fechaDe(k).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
 const horaTxt = h => h >= 24 ? 'medianoche' : `${dos(Math.floor(h))}:${dos(Math.round((h % 1) * 60))}`;
 const horaAhora = () => { const a = new Date(); return `${dos(a.getHours())}:${dos(a.getMinutes())}`; };
 function durTxt(min) {
@@ -213,6 +214,63 @@ function rachas() {
   return { actual, mejor, ok: vals.filter(v => v === 'ok').length, ko: vals.filter(v => v === 'ko').length };
 }
 
+/* ---------- Logros: rachas y retos duros ----------
+ * Se calculan con lo que has marcado (nada se guarda aparte): si cambias un día, los logros se recalculan. */
+const LOGROS = [
+  { id: 'r3', e: '🔥', t: 'Tres días en pie', d: 'Racha de 3 días superados', ok: s => s.racha >= 3 },
+  { id: 'r7', e: '🔥', t: 'Una semana entera', d: 'Racha de 7 días superados', ok: s => s.racha >= 7 },
+  { id: 'r14', e: '🔥', t: 'Dos semanas de hierro', d: 'Racha de 14 días superados', ok: s => s.racha >= 14 },
+  { id: 'r30', e: '🌋', t: 'Un mes sin caer', d: 'Racha de 30 días superados', ok: s => s.racha >= 30 },
+  { id: 'r60', e: '🌋', t: 'Dos meses sin caer', d: 'Racha de 60 días superados', ok: s => s.racha >= 60 },
+  { id: 'r100', e: '👑', t: 'Cien días', d: 'Racha de 100 días superados', ok: s => s.racha >= 100 },
+  { id: 'd4', e: '💀', t: 'Piel dura', d: 'Supera un reto de 4 calaveras', ok: s => s.d4 >= 1 },
+  { id: 'd5', e: '☠️', t: 'Hueso duro de roer', d: 'Supera un reto de 5 calaveras', ok: s => s.d5 >= 1 },
+  { id: 'd5x5', e: '☠️', t: 'Leyenda del hambre', d: 'Supera 5 retos de 5 calaveras', ok: s => s.d5 >= 5 },
+  { id: 'd4x10', e: '🪨', t: 'Curtido', d: 'Supera 10 retos de 4 calaveras o más', ok: s => s.d4 >= 10 },
+  { id: 't10', e: '🏅', t: 'Superviviente', d: 'Supera 10 retos', ok: s => s.ok >= 10 },
+  { id: 't50', e: '🏅', t: 'Veterano', d: 'Supera 50 retos', ok: s => s.ok >= 50 },
+  { id: 't100', e: '🏆', t: 'Centenario', d: 'Supera 100 retos', ok: s => s.ok >= 100 },
+];
+/** id → fecha en que lo conseguiste (el primer día que se cumplió) */
+function logros() {
+  const h = hoy(), ganados = {}, st = { racha: 0, ok: 0, d4: 0, d5: 0 };
+  let prev = null;
+  for (const k of Object.keys(DIAS).filter(x => x <= h).sort()) {
+    const res = DIAS[k].res;
+    if (res === 'ok') {
+      st.racha = prev && sumarDias(prev, 1) === k ? st.racha + 1 : 1; prev = k;
+      st.ok++;
+      const d = retoDe(k)?.d || 0;
+      if (d >= 4) st.d4++;
+      if (d >= 5) st.d5++;
+    } else if (res === 'ko') { st.racha = 0; prev = null; }
+    else continue;
+    for (const l of LOGROS) if (!ganados[l.id] && l.ok(st)) ganados[l.id] = k;
+  }
+  return ganados;
+}
+/** Tras marcar un día: si hay logros nuevos, los celebra */
+function avisarLogros(antes) {
+  const ahora = logros(), nuevos = LOGROS.filter(l => ahora[l.id] && !antes[l.id]);
+  if (!nuevos.length) return;
+  setTimeout(() => {
+    const c = document.createElement('div');
+    c.className = 'celebra logro-nuevo';
+    c.innerHTML = `<span>${nuevos[0].e}</span><b>¡Logro: ${esc(nuevos[0].t)}!</b>${nuevos.length > 1 ? `<small>y ${nuevos.length - 1} más</small>` : ''}`;
+    document.body.append(c);
+    setTimeout(() => c.remove(), 2600);
+  }, 1900);
+}
+function bloqueLogros() {
+  const g = logros(), n = LOGROS.filter(l => g[l.id]).length;
+  return `<details class="card logros" ${n ? '' : 'open'}>
+    <summary><b>🏅 Logros</b><span>${n} de ${LOGROS.length}</span></summary>
+    <div class="logros-rejilla">${LOGROS.map(l => `<div class="logro ${g[l.id] ? 'si' : ''}" title="${esc(l.d)}">
+      <span class="e" aria-hidden="true">${g[l.id] ? l.e : '🔒'}</span><b>${esc(l.t)}</b>
+      <small>${g[l.id] ? `Conseguido el ${fechaCorta(g[l.id])}` : esc(l.d)}</small></div>`).join('')}</div>
+  </details>`;
+}
+
 /* ---------- Piezas ---------- */
 const calaveras = d => `<span class="dif" aria-label="Dificultad ${d} de 5" title="Dificultad ${d} de 5">${'💀'.repeat(d)}<span class="dif-off">${'💀'.repeat(5 - d)}</span></span>`;
 const ESTADO = { ok: '✅ Superado', ko: '💀 Caído' };
@@ -338,6 +396,29 @@ function vistaHoy() {
   </section>`;
 }
 
+/* ---------- Mi saga: la historia de cada día seguida, como un libro, con tu diario debajo ---------- */
+let sagaLeida = null;
+function vistaSaga() {
+  const h = hoy();
+  const dias = [];
+  for (let k = inicio(); k <= h; k = sumarDias(k, 1)) dias.push(k);
+  const usadas = [...new Set(dias.map(sagaDe))];
+  if (!sagaLeida || !usadas.includes(sagaLeida)) sagaLeida = usadas.includes(sagaActual()) ? sagaActual() : usadas.at(-1);
+  const S = SAGAS[sagaLeida], caps = dias.filter(k => sagaDe(k) === sagaLeida);
+  return `
+  <header class="cab"><div><p class="sub"><a class="enlace" href="#/diario">‹ Diario</a></p><h1>${S.e} ${esc(S.nombre)}</h1></div></header>
+  ${usadas.length > 1 ? `<div class="chips-saga">${usadas.map(id => `<button type="button" class="chip ${id === sagaLeida ? 'on' : ''}" data-leer-saga="${id}">${SAGAS[id].e} ${esc(SAGAS[id].nombre)}</button>`).join('')}</div>` : ''}
+  <p class="nota">${caps.length} ${caps.length === 1 ? 'capítulo' : 'capítulos'} · tu diario va debajo de cada uno. <a class="enlace" href="#cap-${h}" data-ir-hoy>Ir al de hoy ↓</a></p>
+  <section class="libro">${caps.map(k => {
+    const d = dia(k), nota = (d.nota || '').trim();
+    return `<article class="capitulo" id="cap-${k}">
+      <h3><span>Capítulo ${capituloDe(k)}</span><small>${fechaLarga(k)}${d.res ? ` · ${ESTADO[d.res]}` : k === h ? ' · hoy' : ''}</small></h3>
+      <p>${esc(historia(k))}</p>
+      ${nota ? `<div class="diario-historia"><span class="sub">📓 Tu diario</span><div class="txt">${esc(nota)}</div></div>` : ''}
+    </article>`;
+  }).join('')}</section>`;
+}
+
 let mesVisto = null;   // 'YYYY-MM'
 function vistaDiario() {
   const h = hoy();
@@ -364,6 +445,8 @@ function vistaDiario() {
     <div class="stat"><b>${s.ok}</b><span>Superados</span></div>
     <div class="stat"><b>${total ? Math.round(s.ok / total * 100) + '%' : '–'}</b><span>Éxito</span></div>
   </section>
+  <a class="card enlace-saga-libro" href="#/saga"><span aria-hidden="true">📖</span><span><b>Leer mi saga</b><small>Todos tus capítulos seguidos, con tu diario</small></span><span aria-hidden="true">›</span></a>
+  ${bloqueLogros()}
   <section class="card cal">
     <div class="cal-cab"><button type="button" class="btn icono" data-mes="-1" aria-label="Mes anterior">‹</button>
       <h3>${nombreMes}</h3><button type="button" class="btn icono" data-mes="1" aria-label="Mes siguiente">›</button></div>
@@ -413,7 +496,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v14 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v15 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -437,7 +520,7 @@ function abrirDia(k) {
   }
   hoja(`<div class="hoja-cab"><h2>${fechaLarga(k)}</h2><button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button></div>${cuerpo}`, ev => {
     const b = ev.target.closest('[data-res]');
-    if (b) { cambiarDia(k, d => { d.res = b.dataset.res || undefined; }); render(); abrirDia(k); }
+    if (b) { const antes = logros(); cambiarDia(k, d => { d.res = b.dataset.res || undefined; }); render(); abrirDia(k); avisarLogros(antes); }
   });
   // El diario de un día pasado también se puede escribir (se guarda al momento; la lista se actualiza al salir del campo)
   const nota = $('#nota-pasada');
@@ -663,7 +746,7 @@ document.addEventListener('click', ev => {
 });
 
 /* ---------- Render y eventos ---------- */
-const RUTAS = { '': vistaHoy, diario: vistaDiario, editar: vistaEditar, perfil: vistaInfo, info: vistaInfo };
+const RUTAS = { '': vistaHoy, diario: vistaDiario, saga: vistaSaga, editar: vistaEditar, perfil: vistaInfo, info: vistaInfo };
 let diaPintado = null;
 function render() {
   const ruta = (location.hash.replace(/^#\/?/, '').split('/')[0]) || '';
@@ -672,7 +755,7 @@ function render() {
   const y = scrollY;
   $('#app').innerHTML = `<main>${vista()}</main>
   <nav class="nav">${[['', '🏕️', 'Hoy'], ['diario', '📅', 'Diario'], ['editar', '✏️', 'Editar'], ['perfil', '👤', 'Perfil']].map(([r, e, t]) =>
-    `<a href="#/${r}" class="${ruta === r || (ruta === 'info' && r === 'perfil') || (!RUTAS[ruta] && !r) ? 'on' : ''}"><span aria-hidden="true">${e}</span>${t}</a>`).join('')}</nav>`;
+    `<a href="#/${r}" class="${ruta === r || (ruta === 'info' && r === 'perfil') || (ruta === 'saga' && r === 'diario') || (!RUTAS[ruta] && !r) ? 'on' : ''}"><span aria-hidden="true">${e}</span>${t}</a>`).join('')}</nav>`;
   scrollTo(0, y);
   enlazar();
 }
@@ -705,8 +788,9 @@ function enlazar() {
   const qc = $('[data-quitar-comida]');
   if (qc) qc.onclick = () => { cambiarDia(k, d => { d.comidas = (d.comidas || []).slice(0, -1); }); render(); };
   $$('main [data-res]').forEach(b => b.onclick = () => {
-    const res = b.dataset.res;
+    const res = b.dataset.res, antes = logros();
     cambiarDia(k, d => { d.res = res || undefined; });
+    avisarLogros(antes);
     render();
     if (res === 'ok') celebrar();
   });
@@ -716,6 +800,9 @@ function enlazar() {
     nota.onchange = () => { const h = $('main .historia'); if (h) h.outerHTML = bloqueHistoria(k); };
   }
   $$('main [data-dia]').forEach(b => b.onclick = () => abrirDia(b.dataset.dia));
+  $$('[data-leer-saga]').forEach(b => b.onclick = () => { sagaLeida = b.dataset.leerSaga; render(); });
+  const irHoy = $('[data-ir-hoy]');
+  if (irHoy) irHoy.onclick = ev => { ev.preventDefault(); ($(`#cap-${k}`) || $$('.capitulo').at(-1))?.scrollIntoView({ block: 'start' }); };
   $$('[data-mes]').forEach(b => b.onclick = () => {
     const [y, m] = mesVisto.split('-').map(Number), d = new Date(y, m - 1 + Number(b.dataset.mes), 1);
     mesVisto = `${d.getFullYear()}-${dos(d.getMonth() + 1)}`;

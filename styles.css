@@ -336,3 +336,28 @@ details > * + * { margin-top: 10px; }
 /* v12: tu diario bajo la historia */
 .diario-historia { display: grid; gap: 4px; margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .diario-historia .txt { white-space: pre-wrap; line-height: 1.55; font-style: italic; }
+
+/* v15: logros y Mi saga */
+.logros summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
+.logros summary::-webkit-details-marker { display: none; }
+.logros summary span { font-size: 13px; color: var(--muted); }
+.logros-rejilla { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+.logro { display: grid; gap: 2px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); opacity: .6; }
+.logro.si { opacity: 1; border-color: var(--accent); background: var(--accent-soft); }
+.logro .e { font-size: 24px; }
+.logro b { font-size: 14px; }
+.logro small { font-size: 12px; color: var(--muted); }
+.logro-nuevo small { background: var(--card); padding: 4px 12px; border-radius: 99px; font-size: 14px; }
+.enlace-saga-libro { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+.enlace-saga-libro > span:first-child { font-size: 28px; }
+.enlace-saga-libro > span:nth-child(2) { flex: 1; display: grid; }
+.enlace-saga-libro small { color: var(--muted); font-size: 13px; }
+.enlace-saga-libro > span:last-child { font-size: 22px; color: var(--muted); }
+.chips-saga { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips-saga .chip { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+.chips-saga .chip.on { border-color: var(--accent); background: var(--accent-soft); }
+.libro { display: grid; gap: 12px; }
+.capitulo { display: grid; gap: 8px; padding: 14px 16px; border-radius: var(--radius); background: var(--accent-soft); scroll-margin-top: 12px; }
+.capitulo h3 { margin: 0; display: grid; gap: 2px; font-size: 17px; }
+.capitulo h3 small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.capitulo p { margin: 0; line-height: 1.6; }
