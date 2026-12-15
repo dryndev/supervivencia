@@ -1,7 +1,7 @@
 // Service worker: guarda la app en el móvil para que abra sin conexión.
 // Cada vez que se cambie algún archivo de la app, hay que subir el número de VERSION:
 // los móviles detectan la versión nueva y muestran el aviso "Actualizar".
-const VERSION = 'supervivencia-v17';
+const VERSION = 'supervivencia-v18';
 const ARCHIVOS = ['./', 'index.html', 'styles.css', 'retos.js', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

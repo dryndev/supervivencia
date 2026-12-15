@@ -92,25 +92,53 @@ function reqsDia(k) {
   return o.map(vivo(k));
 }
 /* ---------- Tus tareas: un requisito con tu propia lista ----------
- * tareas = [{ id, t, hecha: 'YYYY-MM-DD' }]. Dos días al azar de cada semana el requisito es hacer UNA tarea antes
- * de comer, a elegir entre 3 (las primeras pendientes de tu lista). Si ese día lo cambias, vuelve al día siguiente. */
+ * tareas = [{ id, t, hecha: 'YYYY-MM-DD' }]. Dos días al azar de cada semana, nunca seguidos, el requisito es hacer UNA tarea antes
+ * de comer, a elegir entre 3 (las primeras pendientes de tu lista). Si ese día lo cambias, vuelve un par de días después. */
 const TAREAS_POR_DIA = 3;   // entre cuántas eliges (haces una)
 let TAREAS = leer('tareas', []);
 const guardarTareas = () => guardar('tareas', TAREAS);
 const pendientes = () => TAREAS.filter(x => !x.hecha);
 const idxSem = k => (fechaDe(k).getDay() + 6) % 7;   // lunes = 0
-function huecoTareas(k) {
-  // Dos días distintos cualesquiera de la semana (de lunes a domingo), sorteados con la semana como semilla
-  const r = mulberry32(hash('tareas2/' + sumarDias(k, -idxSem(k))));
-  const a = Math.floor(r() * 7), b = (a + 1 + Math.floor(r() * 6)) % 7;
-  return idxSem(k) === a || idxSem(k) === b;
+// v18: los dos días de la semana nunca van seguidos (ni dentro de la semana ni domingo + lunes de la siguiente).
+// Hasta esta semana se queda el sorteo de antes, para no cambiar días que ya viste.
+const ANCLA_TAREAS = '2026-12-14';
+const semTareas = new Map();
+function diasSemTareas(lunes) {
+  if (semTareas.has(lunes)) return semTareas.get(lunes);
+  const r = mulberry32(hash('tareas2/' + lunes));
+  let res;
+  if (lunes <= ANCLA_TAREAS) {
+    const a = Math.floor(r() * 7), b = (a + 1 + Math.floor(r() * 6)) % 7;
+    res = [a, b];
+  } else {
+    const sinLunes = diasSemTareas(sumarDias(lunes, -7)).includes(6);   // la semana anterior acabó con tareas en domingo
+    const pares = [];
+    for (let a = sinLunes ? 1 : 0; a < 7; a++) for (let b = a + 2; b < 7; b++) pares.push([a, b]);
+    res = pares[Math.floor(r() * pares.length)];
+  }
+  semTareas.set(lunes, res);
+  return res;
 }
-/** ¿Toca el requisito de tareas? En su hueco de la semana, o el día después de haberlo cambiado */
+const huecoTareas = k => diasSemTareas(sumarDias(k, -idxSem(k))).includes(idxSem(k));
+const cambioTareas = k => { const d = dia(k); return d.oq?.[0]?.id === 'tareas' && (d.iq || 0) > 0; };
+/** Si cambias las tareas el día p, a qué día vuelven: el primero desde pasado mañana que no quede pegado a otro día
+ *  de tareas; si antes llega uno de sus días normales, ese (no se suma otro) */
+function vueltaTareas(p) {
+  for (let i = 2; ; i++) {
+    const k = sumarDias(p, i);
+    if (huecoTareas(k) || (!huecoTareas(sumarDias(k, -1)) && !huecoTareas(sumarDias(k, 1)))) return k;
+  }
+}
+/** ¿Toca el requisito de tareas? En su hueco de la semana, o el día al que vuelven después de haberlo cambiado */
 function diaTareas(k) {
   if (huecoTareas(k)) return true;
-  const p = sumarDias(k, -1), d = dia(p);
-  return d.oq?.[0]?.id === 'tareas' && (d.iq || 0) > 0;
+  for (let i = 2; i < 15; i++) {
+    const p = sumarDias(k, -i);
+    if (cambioTareas(p) && vueltaTareas(p) === k) return true;
+  }
+  return false;
 }
+const fechaCortaTareas = k => k === sumarDias(hoy(), 2) ? 'pasado mañana' : 'el ' + ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][idxSem(k)];
 /** Las tareas del día. Hoy y después: si ya hiciste una ese día, solo esa; si no, las opciones para elegir
  *  (las que se fijaron ese día y sigan pendientes, completadas hasta 3 con las primeras pendientes de tu lista).
  *  Días pasados: las que se fijaron ese día, con su nombre de entonces. */
@@ -336,7 +364,7 @@ function bloqueTareas(k) {
     ${hechas ? '<p class="ganado">✅ Tarea hecha. Ya puedes comer el resto del día (según tu reto).</p>'
       : `<p class="nota">${ts.length > 1 ? 'Toca la que hayas hecho.' : 'Tócala cuando la hayas hecho.'} <a class="enlace" href="#/editar" data-ir-tareas>Editar tu lista</a></p>`}
     ${botonCambio(k, 'iq')}
-    ${(dia(k).iq || 0) < CAMBIOS && !hechas ? `<p class="nota">Si lo cambias, ${ts.length > 1 ? 'estas tareas vuelven' : 'esta tarea vuelve'} mañana.</p>` : ''}
+    ${(dia(k).iq || 0) < CAMBIOS && !hechas ? `<p class="nota">Si lo cambias, ${ts.length > 1 ? 'estas tareas vuelven' : 'esta tarea vuelve'} ${fechaCortaTareas(vueltaTareas(k))}.</p>` : ''}
   </section>`;
 }
 
@@ -479,7 +507,7 @@ function vistaInfo() {
     <p>Cada uno se puede <b>cambiar dos veces</b>. Al cambiar no hay vuelta atrás: el anterior se pierde, y el tercero toca cumplirlo sí o sí.</p>
     <p>El sorteo usa la misma semilla para todo el mundo: el mismo día, a todos nos toca lo mismo (y los mismos recambios). Hay ${LR.length} retos y ${LQ.length} requisitos, y no se repiten hasta que salen todos.</p>
     <p>En la pestaña <b>Editar</b> puedes cambiar, borrar o añadir tus propios retos y requisitos.</p>
-    <p>📝 En <b>Editar › Tareas</b> apuntas tus cosas pendientes. Dos días al azar de cada semana el requisito será hacer una tarea de esa lista antes de comer: eliges una entre las 3 primeras pendientes. Si ese día lo cambias, vuelve al día siguiente.</p>
+    <p>📝 En <b>Editar › Tareas</b> apuntas tus cosas pendientes. Dos días al azar de cada semana el requisito será hacer una tarea de esa lista antes de comer: eliges una entre las 3 primeras pendientes. Nunca son dos días seguidos. Si ese día lo cambias, vuelve un par de días después.</p>
     <p>Lo de mañana se ve a partir de las ${HORA_REVELAR}:00, para que puedas hacer la compra o preparar la comida.</p>
   </section>
   <section class="card texto aviso">
@@ -497,7 +525,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v17 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v18 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -590,7 +618,7 @@ function vistaEditar() {
 function vistaTareas() {
   const pend = pendientes(), hechas = TAREAS.filter(x => x.hecha).sort((a, b) => b.hecha.localeCompare(a.hecha));
   return `
-  <p class="nota">Tu lista de cosas pendientes. Dos días al azar de cada semana el requisito para comer será hacer una tarea de aquí: eliges una entre las 3 primeras pendientes (mantén pulsada una y arrástrala para cambiar el orden). Las que taches ya no vuelven a salir.</p>
+  <p class="nota">Tu lista de cosas pendientes. Dos días al azar de cada semana (nunca seguidos) el requisito para comer será hacer una tarea de aquí: eliges una entre las 3 primeras pendientes (mantén pulsada una y arrástrala para cambiar el orden). Las que taches ya no vuelven a salir.</p>
   <form id="f-tarea" class="nueva-tarea" autocomplete="off">
     <input name="t" maxlength="80" placeholder="Nueva tarea, p. ej. llamar al dentista" required>
     <button type="submit" class="btn primario">Añadir</button></form>
