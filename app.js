@@ -497,7 +497,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v16 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v17 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -590,12 +590,11 @@ function vistaEditar() {
 function vistaTareas() {
   const pend = pendientes(), hechas = TAREAS.filter(x => x.hecha).sort((a, b) => b.hecha.localeCompare(a.hecha));
   return `
-  <p class="nota">Tu lista de cosas pendientes. Dos días al azar de cada semana el requisito para comer será hacer una tarea de aquí: eliges una entre las 3 primeras pendientes (sube con ↑ las que quieras que salgan antes). Las que taches ya no vuelven a salir.</p>
+  <p class="nota">Tu lista de cosas pendientes. Dos días al azar de cada semana el requisito para comer será hacer una tarea de aquí: eliges una entre las 3 primeras pendientes (mantén pulsada una y arrástrala para cambiar el orden). Las que taches ya no vuelven a salir.</p>
   <form id="f-tarea" class="nueva-tarea" autocomplete="off">
     <input name="t" maxlength="80" placeholder="Nueva tarea, p. ej. llamar al dentista" required>
     <button type="submit" class="btn primario">Añadir</button></form>
-  ${pend.length ? `<section class="card lista-tareas">${pend.map((x, i) => `<div class="fila-tarea">
-    <button type="button" class="btn icono" data-subir-tarea="${esc(x.id)}" ${i ? '' : 'disabled'} aria-label="Subir «${esc(x.t)}»">↑</button>
+  ${pend.length ? `<section class="card lista-tareas" id="tareas-pend">${pend.map(x => `<div class="fila-tarea" data-id="${esc(x.id)}">
     <button type="button" class="txt" data-editar-tarea="${esc(x.id)}">${esc(x.t)}</button>
     <button type="button" class="btn icono" data-hecha-tarea="${esc(x.id)}" aria-label="Marcar «${esc(x.t)}» como hecha">✓</button></div>`).join('')}</section>`
     : '<p class="vacio">No tienes tareas pendientes. Mientras la lista esté vacía, el requisito de tareas no sale.</p>'}
@@ -604,6 +603,84 @@ function vistaTareas() {
     <button type="button" class="btn icono" data-recuperar-tarea="${esc(x.id)}" aria-label="Volver a poner «${esc(x.t)}» como pendiente">↩</button>
     <button type="button" class="btn icono" data-borrar-tarea="${esc(x.id)}" aria-label="Borrar «${esc(x.t)}»">🗑</button></div>`).join('')}</section></details>` : ''}`;
 }
+/** Reordenar una lista manteniendo pulsado un elemento y arrastrándolo (dedo y ratón).
+ * item: los elementos de la lista (hermanos) · asa: dónde se puede pulsar · clase: se pone en cont mientras arrastras
+ * (p. ej. para plegarlo todo y que quepa) · alSoltar(elementos en el orden nuevo). */
+function reordenarPulsando(cont, { item, asa, clase = '', excluir = '.icon-btn, .btn, input, select, textarea', alSoltar }) {
+  let g = null, tragarClick = false;
+  const parar = () => { clearTimeout(g?.t); cancelAnimationFrame(g?.raf); };
+  const mitad = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+  const hermanos = sec => $$(item, cont).filter(x => x.parentElement === sec.parentElement);
+  const deAsa = t => { const a = t.closest(asa); return a && cont.contains(a) ? a.closest(item) : null; };
+  cont.addEventListener('contextmenu', ev => { if (deAsa(ev.target)) ev.preventDefault(); });
+  cont.addEventListener('click', ev => { if (tragarClick) { ev.preventDefault(); ev.stopPropagation(); tragarClick = false; } }, true);
+  cont.addEventListener('pointerdown', ev => {
+    if (g || ev.button > 0 || ev.target.closest(excluir)) return;
+    const sec = deAsa(ev.target);
+    if (!sec || !cont.contains(sec) || hermanos(sec).length < 2) return;
+    g = { sec, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, y: ev.clientY, activo: false };
+    g.t = setTimeout(activar, 420);
+  });
+  function activar() {
+    const sec = g.sec, antes = sec.getBoundingClientRect().top;
+    if (clase) cont.classList.add(clase);
+    scrollBy(0, sec.getBoundingClientRect().top - antes);   // que siga bajo el dedo
+    const falta = antes - sec.getBoundingClientRect().top;  // la página no da para desplazarse: un hueco arriba mientras tanto
+    if (falta > 1) cont.style.paddingTop = `${falta + (parseFloat(getComputedStyle(cont).paddingTop) || 0)}px`;
+    sec.classList.add('arrastrando');
+    try { sec.setPointerCapture(g.id); } catch { /* sin captura también va */ }
+    navigator.vibrate?.(25);
+    // Dónde lo agarraste (si al plegar no se pudo desplazar la página, el elemento salta bajo el dedo)
+    Object.assign(g, { activo: true, ty: 0, off: Math.min(Math.max(g.y - antes, 0), sec.offsetHeight - 4) });
+    mover();
+    const paso = () => {   // cerca de los bordes, la pantalla se desplaza sola
+      const arriba = 90, abajo = innerHeight - 140;
+      const v = g.y < arriba ? -(arriba - g.y) / 5 : g.y > abajo ? (g.y - abajo) / 5 : 0;
+      if (v) { scrollBy(0, v); mover(); }
+      g.raf = requestAnimationFrame(paso);
+    };
+    g.raf = requestAnimationFrame(paso);
+  }
+  function mover() {
+    const sec = g.sec, otros = hermanos(sec).filter(x => x !== sec);
+    const antes = otros.filter(o => o.compareDocumentPosition(sec) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const despues = otros.filter(o => !antes.includes(o));
+    const sube = antes.find(o => g.y < mitad(o));
+    if (sube) sube.before(sec);
+    else { const baja = despues.filter(o => g.y > mitad(o)).at(-1); if (baja) baja.after(sec); }
+    const natural = sec.getBoundingClientRect().top - g.ty;
+    g.ty = g.y - g.off - natural;
+    sec.style.transform = `translateY(${g.ty}px)`;
+  }
+  cont.addEventListener('pointermove', ev => {
+    if (!g || ev.pointerId !== g.id) return;
+    g.y = ev.clientY;
+    if (!g.activo) { if (Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) > 10) { parar(); g = null; } return; }
+    ev.preventDefault();
+    mover();
+  });
+  // En el móvil, que el dedo arrastre el elemento y no la página
+  cont.addEventListener('touchmove', ev => { if (g?.activo) ev.preventDefault(); }, { passive: false });
+  const soltar = ev => {
+    if (!g || ev.pointerId !== g.id) return;
+    parar();
+    const { sec, activo } = g;
+    g = null;
+    if (!activo) return;
+    tragarClick = true; setTimeout(() => { tragarClick = false; }, 350);
+    sec.style.transform = '';
+    sec.classList.remove('arrastrando');
+    const t = sec.getBoundingClientRect().top;
+    if (clase) cont.classList.remove(clase);
+    cont.style.paddingTop = '';
+    scrollBy(0, sec.getBoundingClientRect().top - t);
+    alSoltar(hermanos(sec));
+  };
+  cont.addEventListener('pointerup', soltar);
+  cont.addEventListener('pointercancel', soltar);
+}
+/** Vuelve a pintar la vista sin moverse de donde estabas */
+
 function formTarea(id) {
   const t = TAREAS.find(x => x.id === id);
   if (!t) return;
@@ -774,6 +851,13 @@ function enlazar() {
     render();
     toast(reqDe(k).cuando === 'primera' ? '🏹 ¡Comida cazada! Ya puedes comer.' : '🍽️ Te has ganado esta comida. ¡A comer!');
   };
+  // Tareas pendientes: mantener pulsada una y arrastrarla para cambiar el orden
+  const lt = $('#tareas-pend');
+  if (lt) reordenarPulsando(lt, { item: '.fila-tarea', asa: '.fila-tarea', excluir: '[data-hecha-tarea]', alSoltar: els => {
+    const ids = els.map(x => x.dataset.id), pend = ids.map(id => TAREAS.find(t => t.id === id)).filter(Boolean);
+    TAREAS = [...pend, ...TAREAS.filter(t => !pend.includes(t))];
+    guardarTareas(); render();
+  } });
   $$('main [data-tarea]').forEach(b => b.onclick = () => {
     const t = TAREAS.find(x => x.id === b.dataset.tarea);
     if (!t) return toast('Esa tarea ya no está en tu lista');
