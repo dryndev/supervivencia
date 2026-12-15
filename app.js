@@ -159,8 +159,7 @@ const bloqueHistoria = (k, titulo = true) => {
   // Tu nota del diario de ese día, debajo de la historia (como su continuación, en su propio apartado)
   const nota = (dia(k).nota || '').trim();
   return `<section class="historia"><p class="sub">${S.e} ${esc(S.nombre)} · Capítulo ${capituloDe(k)}</p><p>${esc(historia(k))}</p>
-    ${nota ? `<div class="diario-historia"><span class="sub">📓 Tu diario</span><div class="txt">${esc(nota)}</div></div>` : ''}
-    ${titulo ? '<a class="enlace-saga" href="#/perfil">Cambiar de saga</a>' : ''}</section>`;
+    ${nota ? `<div class="diario-historia"><span class="sub">📓 Tu diario</span><div class="txt">${esc(nota)}</div></div>` : ''}</section>`;
 };
 /** Cambia {azar} por una de las opciones (la misma todo el día) */
 function conAzar(txt, o, k) {
@@ -403,7 +402,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v12 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v13 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
