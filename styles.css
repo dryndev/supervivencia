@@ -329,3 +329,6 @@ details > * + * { margin-top: 10px; }
 .fila-tarea .txt small { display: block; text-decoration: none; font-size: 12px; }
 .hechas { margin-top: 12px; }
 .hechas summary { cursor: pointer; color: var(--text2); font-weight: 600; padding: 8px 0; }
+
+/* v11: diario de días pasados */
+.nota-pasada { margin-top: 14px; }

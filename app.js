@@ -400,7 +400,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v10 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v11 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -418,13 +418,20 @@ function abrirDia(k) {
       ${d.ir || d.iq ? `<p class="nota">Cambiaste ${[d.ir && `el reto ${d.ir === 1 ? 'una vez' : 'dos veces'}`, d.iq && `el requisito ${d.iq === 1 ? 'una vez' : 'dos veces'}`].filter(Boolean).join(' y ')}.</p>` : ''}
       ${r.piezas && d.piezas ? `<p class="nota">Comiste ${d.piezas} de ${r.piezas}.</p>` : ''}
       ${(d.comidas || []).length ? `<p class="nota">Comidas ganadas: ${d.comidas.join(' · ')}</p>` : ''}
-      ${d.nota ? `<p class="nota-dia">${esc(d.nota)}</p>` : ''}
-      ${bloqueResultado(k, false)}`;
+      ${bloqueResultado(k, false)}
+      <label class="campo nota-pasada"><span>Diario de este día</span>
+      <textarea id="nota-pasada" rows="3" maxlength="1000" placeholder="Apunta lo que quieras de este día…">${esc(d.nota || '')}</textarea></label>`;
   }
   hoja(`<div class="hoja-cab"><h2>${fechaLarga(k)}</h2><button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button></div>${cuerpo}`, ev => {
     const b = ev.target.closest('[data-res]');
     if (b) { cambiarDia(k, d => { d.res = b.dataset.res || undefined; }); render(); abrirDia(k); }
   });
+  // El diario de un día pasado también se puede escribir (se guarda al momento; la lista se actualiza al salir del campo)
+  const nota = $('#nota-pasada');
+  if (nota) {
+    nota.oninput = () => cambiarDia(k, d => { d.nota = nota.value.trim() ? nota.value : undefined; });
+    nota.onchange = () => render();
+  }
 }
 function hoja(html, alPulsar) {
   cerrarHoja();
