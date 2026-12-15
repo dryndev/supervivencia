@@ -91,9 +91,9 @@ function reqsDia(k) {
   return o.map(vivo(k));
 }
 /* ---------- Tus tareas: un requisito con tu propia lista ----------
- * tareas = [{ id, t, hecha: 'YYYY-MM-DD' }]. Dos días al azar de cada semana el requisito es hacer UNA tarea
- * (la primera pendiente de tu lista) antes de comer. Si ese día lo cambias, la misma tarea vuelve al día siguiente. */
-const TAREAS_POR_DIA = 1;
+ * tareas = [{ id, t, hecha: 'YYYY-MM-DD' }]. Dos días al azar de cada semana el requisito es hacer UNA tarea antes
+ * de comer, a elegir entre 3 (las primeras pendientes de tu lista). Si ese día lo cambias, vuelve al día siguiente. */
+const TAREAS_POR_DIA = 3;   // entre cuántas eliges (haces una)
 let TAREAS = leer('tareas', []);
 const guardarTareas = () => guardar('tareas', TAREAS);
 const pendientes = () => TAREAS.filter(x => !x.hecha);
@@ -110,20 +110,31 @@ function diaTareas(k) {
   const p = sumarDias(k, -1), d = dia(p);
   return d.oq?.[0]?.id === 'tareas' && (d.iq || 0) > 0;
 }
-/** La tarea del día: la que se fijó ese día (con su nombre de entonces) o la primera pendiente.
- *  (Días de antes de la v10 podían tener varias: hoy y después, si aún no hay ninguna hecha, se queda solo la primera.) */
+/** Las tareas del día. Hoy y después: si ya hiciste una ese día, solo esa; si no, las opciones para elegir
+ *  (las que se fijaron ese día y sigan pendientes, completadas hasta 3 con las primeras pendientes de tu lista).
+ *  Días pasados: las que se fijaron ese día, con su nombre de entonces. */
 function tareasDe(k) {
-  let ts = (dia(k).tareas || pendientes().slice(0, TAREAS_POR_DIA).map(x => ({ id: x.id, t: x.t })))
-    .map(x => ({ ...x, ...(TAREAS.find(y => y.id === x.id) || {}) }));
-  if (k >= hoy() && ts.length > TAREAS_POR_DIA) ts = ts.some(x => x.hecha) ? ts.filter(x => x.hecha).slice(0, TAREAS_POR_DIA) : ts.slice(0, TAREAS_POR_DIA);
+  const conDatos = x => ({ ...x, ...(TAREAS.find(y => y.id === x.id) || {}) });
+  let ts = (dia(k).tareas || []).map(conDatos);
+  if (k < hoy()) return ts.length ? ts : [];
+  const hechas = ts.filter(x => x.hecha === k);
+  const deHoy = TAREAS.filter(x => x.hecha === k && !hechas.some(y => y.id === x.id));
+  if (hechas.length || deHoy.length) return [...hechas, ...deHoy.map(conDatos)];
+  ts = ts.filter(x => !x.hecha && TAREAS.some(y => y.id === x.id));
+  for (const x of pendientes()) {
+    if (ts.length >= TAREAS_POR_DIA) break;
+    if (!ts.some(y => y.id === x.id)) ts.push(conDatos({ id: x.id, t: x.t }));
+  }
   return ts;
 }
 const listaY = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : a[0] || '';
+const listaO = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' o ' + a[a.length - 1] : a[0] || '';
 function reqTareas(k) {
   const ts = tareasDe(k);
   return {
     id: 'tareas', e: '📝', t: 'Una tarea de tu lista', cuando: 'primera',
-    texto: `Antes de comer, haz esta tarea de tu lista${ts.length ? `: ${listaY(ts.map(x => `«${x.t}»`))}` : ''}. Hecha, ya puedes comer el resto del día (según tu reto).`,
+    texto: ts.length > 1 ? `Antes de comer, haz una de estas tareas de tu lista: ${listaO(ts.map(x => `«${x.t}»`))}. Con una hecha, ya puedes comer el resto del día (según tu reto).`
+      : `Antes de comer, haz esta tarea de tu lista${ts.length ? `: «${ts[0].t}»` : ''}. Hecha, ya puedes comer el resto del día (según tu reto).`,
   };
 }
 const vivo = k => q => q.id === 'tareas' ? reqTareas(k) : q;
@@ -261,13 +272,13 @@ function bloquePiezas(r, k) {
 function bloqueTareas(k) {
   const q = reqDe(k), ts = tareasDe(k), hechas = ts.filter(x => x.hecha).length;
   return `<section class="card requisito">
-    ${tarjetaReq({ ...q, texto: 'Antes de comer, haz esta tarea de tu lista. Cuando la tengas hecha, táchala y ya puedes comer el resto del día (según tu reto).' }, k)}
+    ${tarjetaReq({ ...q, texto: hechas ? 'Antes de comer, una tarea de tu lista.' : ts.length > 1 ? `Elige una de estas ${ts.length} tareas y hazla antes de comer. Cuando la taches, ya puedes comer el resto del día (según tu reto).` : 'Antes de comer, haz esta tarea de tu lista. Cuando la tengas hecha, táchala y ya puedes comer el resto del día (según tu reto).' }, k)}
     <div class="tareas-hoy">${ts.map(x => `<button type="button" class="tarea ${x.hecha ? 'on' : ''}" data-tarea="${esc(x.id)}" aria-pressed="${!!x.hecha}">
       <span class="caja" aria-hidden="true">${x.hecha ? '✓' : ''}</span><span>${esc(x.t)}</span></button>`).join('')}</div>
-    ${ts.length && hechas === ts.length ? '<p class="ganado">✅ Tarea hecha. Ya puedes comer el resto del día (según tu reto).</p>'
-      : `<p class="nota">Tócala cuando la hayas hecho. <a class="enlace" href="#/editar" data-ir-tareas>Editar tu lista</a></p>`}
+    ${hechas ? '<p class="ganado">✅ Tarea hecha. Ya puedes comer el resto del día (según tu reto).</p>'
+      : `<p class="nota">${ts.length > 1 ? 'Toca la que hayas hecho.' : 'Tócala cuando la hayas hecho.'} <a class="enlace" href="#/editar" data-ir-tareas>Editar tu lista</a></p>`}
     ${botonCambio(k, 'iq')}
-    ${(dia(k).iq || 0) < CAMBIOS && !hechas ? '<p class="nota">Si lo cambias, esta tarea vuelve mañana.</p>' : ''}
+    ${(dia(k).iq || 0) < CAMBIOS && !hechas ? `<p class="nota">Si lo cambias, ${ts.length > 1 ? 'estas tareas vuelven' : 'esta tarea vuelve'} mañana.</p>` : ''}
   </section>`;
 }
 
@@ -384,7 +395,7 @@ function vistaInfo() {
     <p>Cada uno se puede <b>cambiar dos veces</b>. Al cambiar no hay vuelta atrás: el anterior se pierde, y el tercero toca cumplirlo sí o sí.</p>
     <p>El sorteo usa la misma semilla para todo el mundo: el mismo día, a todos nos toca lo mismo (y los mismos recambios). Hay ${LR.length} retos y ${LQ.length} requisitos, y no se repiten hasta que salen todos.</p>
     <p>En la pestaña <b>Editar</b> puedes cambiar, borrar o añadir tus propios retos y requisitos.</p>
-    <p>📝 En <b>Editar › Tareas</b> apuntas tus cosas pendientes. Dos días al azar de cada semana el requisito será hacer una tarea de esa lista (la primera pendiente) antes de comer. Si ese día lo cambias, vuelve al día siguiente.</p>
+    <p>📝 En <b>Editar › Tareas</b> apuntas tus cosas pendientes. Dos días al azar de cada semana el requisito será hacer una tarea de esa lista antes de comer: eliges una entre las 3 primeras pendientes. Si ese día lo cambias, vuelve al día siguiente.</p>
     <p>Lo de mañana se ve a partir de las ${HORA_REVELAR}:00, para que puedas hacer la compra o preparar la comida.</p>
   </section>
   <section class="card texto aviso">
@@ -402,7 +413,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v13 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v14 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -495,7 +506,7 @@ function vistaEditar() {
 function vistaTareas() {
   const pend = pendientes(), hechas = TAREAS.filter(x => x.hecha).sort((a, b) => b.hecha.localeCompare(a.hecha));
   return `
-  <p class="nota">Tu lista de cosas pendientes. Dos días al azar de cada semana el requisito para comer será hacer una tarea de aquí: la primera pendiente (súbela con ↑ si quieres que salga antes). Las que taches ya no vuelven a salir.</p>
+  <p class="nota">Tu lista de cosas pendientes. Dos días al azar de cada semana el requisito para comer será hacer una tarea de aquí: eliges una entre las 3 primeras pendientes (sube con ↑ las que quieras que salgan antes). Las que taches ya no vuelven a salir.</p>
   <form id="f-tarea" class="nueva-tarea" autocomplete="off">
     <input name="t" maxlength="80" placeholder="Nueva tarea, p. ej. llamar al dentista" required>
     <button type="submit" class="btn primario">Añadir</button></form>
@@ -688,7 +699,7 @@ function enlazar() {
     guardarTareas();
     cambiarDia(k, d => { d.comidas = marcar ? [...(d.comidas || []), horaAhora()] : (d.comidas || []).slice(0, -1); });
     render();
-    if (marcar) toast(tareasDe(k).every(x => x.hecha) ? '🎉 ¡Tarea hecha! A comer.' : '🍽️ Tarea tachada.');
+    if (marcar) toast('🎉 ¡Tarea hecha! A comer.');
   });
   $$('main [data-ir-tareas]').forEach(a => a.onclick = () => { pestEditar = 'tareas'; });
   const qc = $('[data-quitar-comida]');
