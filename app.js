@@ -156,7 +156,10 @@ function historia(k) {
 }
 const bloqueHistoria = (k, titulo = true) => {
   const S = SAGAS[sagaDe(k)];
+  // Tu nota del diario de ese día, debajo de la historia (como su continuación, en su propio apartado)
+  const nota = (dia(k).nota || '').trim();
   return `<section class="historia"><p class="sub">${S.e} ${esc(S.nombre)} · Capítulo ${capituloDe(k)}</p><p>${esc(historia(k))}</p>
+    ${nota ? `<div class="diario-historia"><span class="sub">📓 Tu diario</span><div class="txt">${esc(nota)}</div></div>` : ''}
     ${titulo ? '<a class="enlace-saga" href="#/perfil">Cambiar de saga</a>' : ''}</section>`;
 };
 /** Cambia {azar} por una de las opciones (la misma todo el día) */
@@ -400,7 +403,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v11 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v12 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -430,7 +433,7 @@ function abrirDia(k) {
   const nota = $('#nota-pasada');
   if (nota) {
     nota.oninput = () => cambiarDia(k, d => { d.nota = nota.value.trim() ? nota.value : undefined; });
-    nota.onchange = () => render();
+    nota.onchange = () => { render(); const h = $('.hoja .historia'); if (h) h.outerHTML = bloqueHistoria(k, false); };
   }
 }
 function hoja(html, alPulsar) {
@@ -698,7 +701,10 @@ function enlazar() {
     if (res === 'ok') celebrar();
   });
   const nota = $('#nota');
-  if (nota) nota.oninput = () => cambiarDia(k, d => { d.nota = nota.value.trim() ? nota.value : undefined; });
+  if (nota) {
+    nota.oninput = () => cambiarDia(k, d => { d.nota = nota.value.trim() ? nota.value : undefined; });
+    nota.onchange = () => { const h = $('main .historia'); if (h) h.outerHTML = bloqueHistoria(k); };
+  }
   $$('main [data-dia]').forEach(b => b.onclick = () => abrirDia(b.dataset.dia));
   $$('[data-mes]').forEach(b => b.onclick = () => {
     const [y, m] = mesVisto.split('-').map(Number), d = new Date(y, m - 1 + Number(b.dataset.mes), 1);

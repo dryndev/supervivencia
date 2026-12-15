@@ -332,3 +332,7 @@ details > * + * { margin-top: 10px; }
 
 /* v11: diario de días pasados */
 .nota-pasada { margin-top: 14px; }
+
+/* v12: tu diario bajo la historia */
+.diario-historia { display: grid; gap: 4px; margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.diario-historia .txt { white-space: pre-wrap; line-height: 1.55; font-style: italic; }
