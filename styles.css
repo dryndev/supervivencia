@@ -141,11 +141,11 @@ textarea { resize: vertical; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 6px; text-align: center; display: grid; gap: 2px; }
 .stat b { font-size: 24px; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 12px; color: var(--muted); }
-.cal { display: grid; gap: 10px; }
+.cal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .cal-cab { display: flex; align-items: center; justify-content: space-between; }
 .cal-cab h3 { font-size: 17px; }
 .cal-cab h3::first-letter { text-transform: uppercase; }
-.semana, .rejilla { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.semana, .rejilla { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
 .semana span { text-align: center; font-size: 12px; color: var(--muted); font-weight: 600; }
 .dia {
   aspect-ratio: 1; border: 0; border-radius: 10px; background: var(--bg); color: var(--text); font: inherit;

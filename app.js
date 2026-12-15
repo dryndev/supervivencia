@@ -445,8 +445,6 @@ function vistaDiario() {
     <div class="stat"><b>${s.ok}</b><span>Superados</span></div>
     <div class="stat"><b>${total ? Math.round(s.ok / total * 100) + '%' : '–'}</b><span>Éxito</span></div>
   </section>
-  <a class="card enlace-saga-libro" href="#/saga"><span aria-hidden="true">📖</span><span><b>Leer mi saga</b><small>Todos tus capítulos seguidos, con tu diario</small></span><span aria-hidden="true">›</span></a>
-  ${bloqueLogros()}
   <section class="card cal">
     <div class="cal-cab"><button type="button" class="btn icono" data-mes="-1" aria-label="Mes anterior">‹</button>
       <h3>${nombreMes}</h3><button type="button" class="btn icono" data-mes="1" aria-label="Mes siguiente">›</button></div>
@@ -459,7 +457,10 @@ function vistaDiario() {
     return `<button type="button" class="fila-dia" data-dia="${k}"><span class="emoji-p">${r.e}</span>
       <span><b>${esc(r.t)}</b><small>${fechaLarga(k)} · ${esc(reqDe(k).t)}${d.nota ? ' · ' + esc(d.nota.slice(0, 50)) : ''}</small></span>
       <span class="res-p">${d.res === 'ok' ? '✅' : d.res === 'ko' ? '💀' : '·'}</span></button>`;
-  }).join('')}</section>` : '<p class="vacio">Aún no has marcado ningún día. Supera el reto de hoy y aparecerá aquí.</p>'}`;
+  }).join('')}</section>` : '<p class="vacio">Aún no has marcado ningún día. Supera el reto de hoy y aparecerá aquí.</p>'}
+  <a class="card enlace-saga-libro" href="#/saga"><span aria-hidden="true">📖</span><span><b>Leer mi saga</b><small>Todos tus capítulos seguidos, con tu diario</small></span><span aria-hidden="true">›</span></a>
+  ${bloqueLogros()}
+`;
 }
 
 function vistaInfo() {
@@ -496,7 +497,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v15 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v16 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
