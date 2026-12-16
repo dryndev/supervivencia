@@ -151,8 +151,8 @@ textarea { resize: vertical; }
   aspect-ratio: 1; border: 0; border-radius: 10px; background: var(--bg); color: var(--text); font: inherit;
   display: grid; place-items: center; align-content: center; gap: 0; cursor: pointer; padding: 0; position: relative;
 }
-.dia span { font-size: 12px; line-height: 1; color: var(--text2); }
-.dia i { font-style: normal; font-size: 15px; line-height: 1.2; }
+.dia span { position: absolute; top: 4px; left: 5px; font-size: 10px; line-height: 1; color: var(--text2); }
+.dia i { font-style: normal; font-size: 22px; line-height: 1; margin-top: 6px; }
 .dia.ok { background: var(--ok); }
 .dia.ok span, .dia.ok i, .dia.ko span, .dia.ko i { color: #fff; font-weight: 700; }
 .dia.ko { background: var(--ko); }
