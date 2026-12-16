@@ -379,6 +379,7 @@ function bloqueRequisito(k) {
       : `<button type="button" class="btn primario ancho" data-comida>${q.pasos ? `✅ Hecho: ${esc(q.pasos[comidas.length].toLowerCase())}` : q.cuando === 'primera' ? '✅ Hecho: ya puedo comer' : '✅ Hecho: me he ganado una comida'}</button>`}
     ${q.cuando === 'cada' && comidas.length ? `<p class="nota">Comidas ganadas hoy: ${comidas.map(c => `<b>${c}</b>`).join(' · ')} <button type="button" class="enlace" data-quitar-comida>deshacer la última</button></p>` : ''}
     ${botonCambio(k, 'iq')}
+    ${k === hoy() ? botonBorrarHoy('iq', q) : ''}
   </section>`;
 }
 
@@ -410,6 +411,7 @@ function vistaHoy() {
   ${bloqueHistoria(k)}
   ${tarjetaReto(r, { grande: true, k })}
   ${botonCambio(k, 'ir')}
+  ${botonBorrarHoy('ir', r)}
   <div id="reloj">${reloj(r, k)}</div>
   ${bloquePiezas(r, k)}
   ${bloqueRequisito(k)}
@@ -525,7 +527,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v18 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v19 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -585,6 +587,40 @@ function pedirCambio(campo) {
     toast(esReto ? `Nuevo reto: ${retoDe(k).t}` : `Nuevo requisito: ${reqDe(k).t}`);
   });
 }
+
+/** Si hoy te toca (o te puede tocar al cambiar) uno que acabas de borrar, se pone otro de la lista en su lugar.
+ *  No gasta cambios: el contador de cambios no se toca. Devuelve el nuevo de hoy, si cambió. */
+function reponerHoy(esR, id) {
+  const k = hoy(), d = dia(k), cOps = esR ? 'or' : 'oq', i = d[esR ? 'ir' : 'iq'] || 0, ops = d[cOps];
+  if (!ops || !ops.slice(i).some(o => o.id === id)) return null;
+  const r = mulberry32(hash(`borrado/${k}/${id}`)), nuevas = [...ops];
+  for (let j = i; j < nuevas.length; j++) {
+    if (nuevas[j].id !== id) continue;
+    const libres = (esR ? LR : LQ).filter(x => !nuevas.some(o => o.id === x.id));
+    if (libres.length) nuevas[j] = libres[Math.floor(r() * libres.length)];
+  }
+  cambiarDia(k, x => { x[cOps] = nuevas; });
+  return nuevas[i].id !== id ? nuevas[i] : null;
+}
+/** Borra de tu lista el reto o requisito que te ha tocado hoy; hoy te toca otro sin contar como cambio */
+function borrarDeHoy(campo) {
+  const k = hoy(), esR = campo === 'ir', actual = esR ? retoDe(k) : reqDe(k);
+  hoja(`<h2>🗑 ¿Borrar ${esR ? 'este reto' : 'este requisito'}?</h2>
+    <p><b>«${esc(actual.t)}»</b> se borra de tu lista y no volverá a salir.</p>
+    <p>Hoy te toca otro en su lugar, y <b>no cuenta como cambio</b>.</p>
+    <div class="fila-btns"><button type="button" class="btn" data-cerrar>No, déjalo</button>
+      <button type="button" class="btn peligro" data-si>Borrar</button></div>`, ev => {
+    if (!ev.target.closest('[data-si]')) return;
+    const lista = esR ? LR : LQ, l = lista.filter(x => x.id !== actual.id);
+    guardarListas(esR ? l : null, esR ? null : l);
+    const nuevo = reponerHoy(esR, actual.id);
+    cerrarHoja(); render();
+    toast(nuevo ? `Borrado. Hoy te toca: ${nuevo.t}` : 'Borrado');
+  });
+}
+/** Enlace para borrar el de hoy (si la lista tiene más de 3; las tareas no se borran desde aquí) */
+const botonBorrarHoy = (campo, o) => o.id !== 'tareas' && (campo === 'ir' ? LR : LQ).some(x => x.id === o.id) && (campo === 'ir' ? LR : LQ).length > 3
+  ? `<p class="borrar-hoy"><button type="button" class="enlace" data-borrar-hoy="${campo}">🗑 ¿No debería existir? Bórralo de tu lista</button></p>` : '';
 
 function avisoInicial() {
   if (leer('aviso')) return;
@@ -793,7 +829,8 @@ function formEditar(i) {
     if (!confirm(`¿Borrar «${o.t}»?`)) return;
     const l = lista.filter((_, j) => j !== i);
     guardarListas(esR ? l : null, esR ? null : l);
-    cerrarHoja(); render(); toast('Borrado');
+    const nuevo = reponerHoy(esR, o.id);
+    cerrarHoja(); render(); toast(nuevo ? `Borrado. Hoy te toca: ${nuevo.t}` : 'Borrado');
   });
   const f = $('#f-editar');
   f.onsubmit = ev => {
@@ -873,6 +910,7 @@ function enlazar() {
     render();
   });
   $$('[data-cambiar]').forEach(b => b.onclick = () => pedirCambio(b.dataset.cambiar));
+  $$('[data-borrar-hoy]').forEach(b => b.onclick = () => borrarDeHoy(b.dataset.borrarHoy));
   const com = $('[data-comida]');
   if (com) com.onclick = () => {
     cambiarDia(k, d => { d.comidas = [...(d.comidas || []), horaAhora()]; });
