@@ -468,7 +468,7 @@ function vistaDiario() {
     const k = `${y}-${dos(m)}-${dos(d)}`, res = dia(k).res;
     const cls = k > h ? 'futuro' : res || (k < inicio() ? 'antes' : 'pend');
     celdas.push(`<button type="button" class="dia ${cls} ${k === h ? 'hoy' : ''}" data-dia="${k}" aria-label="${fechaLarga(k)}${res ? ', ' + ESTADO[res] : ''}">
-      <span>${d}</span>${k <= h ? `<i aria-hidden="true">${res === 'ok' ? '✓' : res === 'ko' ? '✕' : retoDe(k).e}</i>` : ''}</button>`);
+      <span>${d}</span>${k <= h ? `<i aria-hidden="true">${retoDe(k).e}</i>` : ''}</button>`);
   }
   const s = rachas(), total = s.ok + s.ko;
   const nombreMes = primero.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
@@ -534,7 +534,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v20 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v21 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
