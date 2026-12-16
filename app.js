@@ -1,13 +1,19 @@
 'use strict';
 /* Supervivencia: cada día un reto de comida y un requisito para poder comer, iguales para todo el mundo.
    Cada uno se puede cambiar dos veces al día, sin volver atrás.
-   Los datos se guardan solo en este móvil (localStorage, claves «superv.*»). */
+   Los datos se guardan en este móvil (localStorage, claves «superv.*») y, si está conectada, en la hoja de Google
+   de Entreno (pestañas sv_*). */
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const leer = (k, d) => { try { const v = localStorage.getItem('superv.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
-const guardar = (k, v) => { try { localStorage.setItem('superv.' + k, JSON.stringify(v)); } catch { toast('No se pudo guardar en este móvil'); } };
+const SINCRONIZABLES = new Set(['dias', 'tareas', 'misRetos', 'misRequisitos', 'inicio', 'perfil']);
+var SYNC_LISTA = false;   // var: guardar() se usa antes de que se cargue la parte de sincronizar
+const guardar = (k, v) => {
+  try { localStorage.setItem('superv.' + k, JSON.stringify(v)); } catch { toast('No se pudo guardar en este móvil'); }
+  if (SINCRONIZABLES.has(k)) cambioLocal();
+};
 
 const TIPOS = { ayuno: 'Ayuno', mono: 'Monodieta', prueba: 'Prueba' };
 const HORA_REVELAR = 21;   // a esta hora se ve lo de mañana, para poder prepararse
@@ -521,13 +527,14 @@ function vistaInfo() {
       <li>Los retos son de un día. No encadenes varios días de ayuno o de muy poca comida.</li>
     </ul>
   </section>
+  ${bloqueSync()}
   <section class="card texto">
-    <h3>💾 Tus datos</h3>
-    <p>Todo se guarda solo en este móvil. Haz una copia de vez en cuando.</p>
+    <h3>💾 Copia en un archivo</h3>
+    <p>${conexion() ? 'Además de la hoja, puedes guardar una copia en un archivo.' : 'Si no la conectas a la hoja, haz una copia de vez en cuando.'}</p>
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v19 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v20 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -876,7 +883,7 @@ document.addEventListener('click', ev => {
   else if (t.dataset.editar) formEditar(Number(t.dataset.editar));
   else if ('fabrica' in t.dataset && confirm('¿Volver a las listas de fábrica? Se perderán los retos y requisitos que hayas añadido o cambiado.')) {
     try { localStorage.removeItem('superv.misRetos'); localStorage.removeItem('superv.misRequisitos'); } catch { }
-    LR = RETOS; LQ = REQUISITOS; ordenes.clear(); render(); toast('Listas de fábrica');
+    LR = RETOS; LQ = REQUISITOS; ordenes.clear(); cambioLocal(); render(); toast('Listas de fábrica');
   }
 });
 
@@ -959,6 +966,7 @@ function enlazar() {
     mesVisto = `${d.getFullYear()}-${dos(d.getMonth() + 1)}`;
     render();
   });
+  enlazarSync();
   const ex = $('#exportar');
   if (ex) ex.onclick = () => {
     const blob = new Blob([JSON.stringify({ app: 'supervivencia', formato: 1, inicio: inicio(), dias: DIAS, misRetos: leer('misRetos', null), misRequisitos: leer('misRequisitos', null), perfil: leer('perfil', null), tareas: TAREAS }, null, 1)], { type: 'application/json' });
@@ -1016,6 +1024,243 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && hoy() !== diaPintado) render(); });
 addEventListener('hashchange', () => { cerrarHoja(); render(); scrollTo(0, 0); });
 
+/* ---------- Sincronización con tu hoja de Google (la misma que Entreno) ----------
+ * Cada cosa es una fila: sv_dias (un día), sv_tareas, sv_retos y sv_requisitos (solo si has editado las listas)
+ * y sv_ajustes (inicio, perfil). Gana el cambio más reciente de cada fila.
+ * base = cómo estaba cada fila la última vez que se habló con la hoja; pend = filas cambiadas aquí desde entonces. */
+const SV_COLS = {
+  sv_dias: ['id', 'resultado', 'nota', 'datos'],
+  sv_tareas: ['id', 'tarea', 'hecha', 'orden'],
+  sv_retos: ['id', 'nombre', 'datos', 'orden'],
+  sv_requisitos: ['id', 'nombre', 'datos', 'orden'],
+  sv_ajustes: ['id', 'valor'],
+};
+const SV_TABLAS = Object.keys(SV_COLS);
+const ahoraISO = () => new Date().toISOString();
+const conexion = () => leer('conexion', null);
+let estadoSync = 'local', errorSync = '', sincronizandoYa = false, otraSync = false, timerSync, timerDetectar;
+
+/** Las filas que salen de lo que hay en este móvil: { tabla: { id: [valores en el orden de las columnas] } } */
+function filasLocales() {
+  const f = Object.fromEntries(SV_TABLAS.map(t => [t, {}]));
+  const fila = (t, o) => { f[t][o.id] = SV_COLS[t].map(c => o[c] == null ? '' : String(o[c])); };
+  for (const [k, d] of Object.entries(DIAS)) fila('sv_dias', { id: k, resultado: d.res === 'ok' ? 'superado' : d.res === 'ko' ? 'caído' : '', nota: d.nota, datos: JSON.stringify(d) });
+  TAREAS.forEach((t, i) => fila('sv_tareas', { id: t.id, tarea: t.t, hecha: t.hecha, orden: i }));
+  for (const [clave, t] of [['misRetos', 'sv_retos'], ['misRequisitos', 'sv_requisitos']]) {
+    const l = leer(clave, null);
+    if (Array.isArray(l)) l.forEach((o, i) => fila(t, { id: o.id, nombre: o.t, datos: JSON.stringify(o), orden: i }));
+  }
+  fila('sv_ajustes', { id: 'inicio', valor: inicio() });
+  const p = leer('perfil', null);
+  if (p) fila('sv_ajustes', { id: 'perfil', valor: JSON.stringify(p) });
+  return f;
+}
+const claveP = (t, id) => t + '|' + id;
+/** Apunta como pendiente cada fila que ya no es como la última vez que se sincronizó */
+function detectarCambios() {
+  const base = leer('syncBase', {}), pend = leer('syncPend', {}), loc = filasLocales();
+  for (const t of SV_TABLAS) {
+    const b = base[t] || {}, l = loc[t];
+    for (const id of new Set([...Object.keys(b), ...Object.keys(l)])) {
+      const cur = l[id] ? JSON.stringify(l[id]) : null, k = claveP(t, id);
+      if (cur === (b[id] ?? null)) delete pend[k];
+      else if (!pend[k] || pend[k].h !== cur) pend[k] = { m: ahoraISO(), h: cur };
+    }
+  }
+  guardarSilencio('syncPend', pend);
+  return pend;
+}
+// Guardar sin volver a avisar de un cambio (lo que llega de la hoja)
+function guardarSilencio(k, v) { try { if (v == null) localStorage.removeItem('superv.' + k); else localStorage.setItem('superv.' + k, JSON.stringify(v)); } catch { } }
+/** Lo llama guardar(): algo de lo que se sincroniza ha cambiado */
+function cambioLocal() {
+  if (!SYNC_LISTA) return;
+  clearTimeout(timerDetectar);
+  timerDetectar = setTimeout(() => { detectarCambios(); if (conexion()) { estadoSync = 'pendiente'; pintarSync(); programarSync(1500); } }, 400);
+}
+function programarSync(ms = 0) { clearTimeout(timerSync); timerSync = setTimeout(sincronizar, ms); }
+
+async function apiHoja(cuerpo) {
+  const c = conexion();
+  const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ ...cuerpo, clave: c.clave }) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  let j;
+  try { j = await r.json(); } catch { throw new Error('La URL no devuelve datos válidos'); }
+  if (!j.ok) throw new Error(j.error || 'Error desconocido');
+  return j;
+}
+
+/** Convierte las filas de la hoja en lo que usa la app y lo guarda en el móvil */
+function aplicarFilas(filas) {
+  const vals = (t, id) => { const a = JSON.parse(filas[t][id]); return Object.fromEntries(SV_COLS[t].map((c, i) => [c, a[i]])); };
+  const porOrden = t => Object.keys(filas[t]).map(id => vals(t, id)).sort((a, b) => Number(a.orden) - Number(b.orden));
+  const json = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
+  const dias = {};
+  for (const id of Object.keys(filas.sv_dias)) { const d = json(vals('sv_dias', id).datos, null); if (d && typeof d === 'object') dias[id] = d; }
+  DIAS = dias; guardarSilencio('dias', DIAS);
+  TAREAS = porOrden('sv_tareas').map(x => x.hecha ? { id: x.id, t: x.tarea, hecha: x.hecha } : { id: x.id, t: x.tarea });
+  guardarSilencio('tareas', TAREAS);
+  const lr = porOrden('sv_retos').map(x => json(x.datos, null)).filter(Boolean);
+  const lq = porOrden('sv_requisitos').map(x => json(x.datos, null)).filter(Boolean);
+  guardarSilencio('misRetos', lr.length ? lr : null); guardarSilencio('misRequisitos', lq.length ? lq : null);
+  LR = lr.length ? lr : RETOS; LQ = lq.length ? lq : REQUISITOS; ordenes.clear();
+  if (filas.sv_ajustes.inicio) guardarSilencio('inicio', vals('sv_ajustes', 'inicio').valor);
+  if (filas.sv_ajustes.perfil) guardarSilencio('perfil', json(vals('sv_ajustes', 'perfil').valor, {}));
+}
+
+async function sincronizar() {
+  if (!conexion()) { estadoSync = 'local'; return pintarSync(); }
+  if (sincronizandoYa) { otraSync = true; return; }
+  if (!navigator.onLine) { estadoSync = 'offline'; return pintarSync(); }
+  sincronizandoYa = true; estadoSync = 'sync'; pintarSync();
+  const antes = JSON.stringify([DIAS, TAREAS, LR, LQ, inicio(), leer('perfil', null)]);
+  const primera = !leer('syncHecha', false);
+  try {
+    const pend = detectarCambios(), enviados = primera ? {} : { ...pend };
+    // La primera vez solo se lee: lo que ya hay en la hoja manda, y lo que solo está en este móvil se sube después
+    const cambios = Object.entries(enviados).map(([k, p]) => {
+      const i = k.indexOf('|'), t = k.slice(0, i), id = k.slice(i + 1);
+      const datos = p.h ? Object.fromEntries(SV_COLS[t].map((c, j) => [c, JSON.parse(p.h)[j]])) : { id };
+      return { tabla: t, datos: { ...datos, modificado: p.m, borrado: p.h ? '' : '1' } };
+    });
+    const res = await apiHoja({ accion: 'sync', tablas: SV_TABLAS, cambios });
+    if (SV_TABLAS.some(t => !Array.isArray(res[t]))) throw new Error('Falta actualizar el script de la hoja');
+    const base = {};
+    for (const t of SV_TABLAS) {
+      base[t] = {};
+      for (const r of res[t]) if (r.id && r.borrado !== '1') base[t][r.id] = JSON.stringify(SV_COLS[t].map(c => r[c] ?? ''));
+    }
+    // Lo enviado ya está en la hoja; lo que cambió mientras tanto sigue pendiente
+    const ahoraPend = leer('syncPend', {});
+    for (const k of Object.keys(enviados)) if (ahoraPend[k]?.m === enviados[k].m && ahoraPend[k]?.h === enviados[k].h) delete ahoraPend[k];
+    if (primera) for (const k of Object.keys(ahoraPend)) {
+      const i = k.indexOf('|'), t = k.slice(0, i), id = k.slice(i + 1);
+      if (base[t][id] && !(t === 'sv_ajustes' && id === 'inicio')) delete ahoraPend[k];   // ya estaba en la hoja: manda la hoja
+    }
+    // Lo que verás: la hoja + lo pendiente de este móvil
+    const filas = JSON.parse(JSON.stringify(base));
+    for (const [k, p] of Object.entries(ahoraPend)) {
+      const i = k.indexOf('|'), t = k.slice(0, i), id = k.slice(i + 1);
+      if (p.h) filas[t][id] = p.h; else delete filas[t][id];
+    }
+    // El día de inicio: el más antiguo de los dos
+    const ini = filas.sv_ajustes.inicio && JSON.parse(filas.sv_ajustes.inicio)[1], iniHoja = base.sv_ajustes.inicio && JSON.parse(base.sv_ajustes.inicio)[1];
+    if (ini && iniHoja && iniHoja < ini) { filas.sv_ajustes.inicio = base.sv_ajustes.inicio; delete ahoraPend[claveP('sv_ajustes', 'inicio')]; }
+    aplicarFilas(filas);
+    guardarSilencio('syncBase', base);
+    guardarSilencio('syncPend', ahoraPend);
+    guardarSilencio('syncHecha', true);
+    guardarSilencio('syncUltima', ahoraISO());
+    errorSync = '';
+    estadoSync = Object.keys(detectarCambios()).length ? 'pendiente' : 'ok';
+    if (primera || estadoSync === 'pendiente') otraSync = true;
+  } catch (e) {
+    estadoSync = !navigator.onLine || e instanceof TypeError ? 'offline' : 'error';
+    errorSync = e.message;
+    console.warn('Sync:', e);
+  } finally {
+    sincronizandoYa = false;
+    pintarSync();
+    const cambio = JSON.stringify([DIAS, TAREAS, LR, LQ, inicio(), leer('perfil', null)]) !== antes;
+    const escribiendo = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+    if (cambio && !escribiendo && !$('.fondo')) render();
+    if (otraSync && estadoSync !== 'error') { otraSync = false; programarSync(500); }
+  }
+}
+
+function textoSync() {
+  const n = Object.keys(leer('syncPend', {})).length, pl = n > 1 ? 's' : '';
+  switch (estadoSync) {
+    case 'local': return 'Solo en este móvil';
+    case 'sync': return 'Sincronizando…';
+    case 'offline': return n ? `Sin conexión · ${n} cambio${pl} pendiente${pl}` : 'Sin conexión';
+    case 'error': return `Error al sincronizar${errorSync ? `: ${errorSync}` : ''}`;
+    case 'pendiente': return `${n} cambio${pl} pendiente${pl}`;
+    default: return 'Sincronizado';
+  }
+}
+function pintarSync() { const el = $('#estado-sync'); if (el) { el.className = 'estado-sync e-' + estadoSync; el.textContent = textoSync(); } }
+
+/** La conexión de Entreno (está en este mismo móvil y en la misma web, así que se puede leer) */
+function conexionEntreno() {
+  return new Promise(res => {
+    let r;
+    try { r = indexedDB.open('entreno', 1); } catch { return res(null); }
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');   // igual que Entreno, por si aún no existe
+    r.onerror = () => res(null);
+    r.onsuccess = () => {
+      try {
+        const db = r.result, q = db.transaction('kv', 'readonly').objectStore('kv').get('config');
+        q.onsuccess = () => { db.close(); const c = q.result; res(c?.url && c?.clave ? { url: c.url, clave: c.clave } : null); };
+        q.onerror = () => { db.close(); res(null); };
+      } catch { res(null); }
+    };
+  });
+}
+async function conectar(c) {
+  const previa = conexion();
+  guardarSilencio('conexion', c);
+  try { await apiHoja({ accion: 'ping' }); }
+  catch (e) { guardarSilencio('conexion', previa); throw e; }
+  guardarSilencio('sinConexion', null);
+  guardarSilencio('syncHecha', null); guardarSilencio('syncBase', null);
+  detectarCambios();
+  await sincronizar();
+}
+/** Al abrir: si aún no está conectada y Entreno sí, usa la misma conexión */
+async function iniciarSync() {
+  SYNC_LISTA = true;
+  if (!conexion() && !leer('sinConexion', false)) {
+    const c = await conexionEntreno();
+    if (c) { guardarSilencio('conexion', c); guardarSilencio('syncHecha', null); guardarSilencio('syncBase', null); }
+  }
+  if (conexion()) sincronizar(); else { estadoSync = 'local'; pintarSync(); }
+}
+addEventListener('online', () => programarSync());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && conexion()) programarSync(); });
+
+function bloqueSync() {
+  const c = conexion();
+  return `<section class="card texto">
+    <h3>☁️ Tu hoja de Google</h3>
+    ${c ? `<p>Supervivencia se guarda en la misma hoja que Entreno, en las pestañas que empiezan por <b>sv_</b>. Así tienes lo mismo en todos tus móviles y no se pierde nada.</p>
+      <p id="estado-sync" class="estado-sync e-${estadoSync}">${esc(textoSync())}</p>
+      <div class="fila-btns"><button class="btn" type="button" id="sync-ya">Sincronizar ahora</button>
+        <button class="btn" type="button" id="desconectar">Desconectar</button></div>`
+    : `<p>Ahora mismo todo se guarda solo en este móvil. Conéctala a tu hoja de Google (la misma que usa Entreno) para no perder nada y tenerlo en todos tus móviles.</p>
+      <button class="btn primario ancho" type="button" id="conectar-entreno">Usar la conexión de Entreno</button>
+      <details class="mano"><summary>Poner la URL y la clave a mano</summary>
+        <form id="f-conexion" class="form-editar" autocomplete="off">
+          <label class="campo"><span>URL del script</span><input type="url" name="url" required placeholder="https://script.google.com/macros/s/…/exec"></label>
+          <label class="campo"><span>Clave</span><input type="password" name="clave" required autocomplete="off"></label>
+          <button class="btn primario ancho" type="submit">Conectar</button></form></details>`}
+  </section>`;
+}
+function enlazarSync() {
+  const ya = $('#sync-ya');
+  if (ya) ya.onclick = () => sincronizar();
+  const des = $('#desconectar');
+  if (des) des.onclick = () => {
+    if (!confirm('¿Desconectar de la hoja? Lo que ya está en la hoja se queda allí; este móvil dejará de sincronizar.')) return;
+    guardarSilencio('conexion', null); guardarSilencio('sinConexion', true); estadoSync = 'local'; render(); toast('Desconectada: solo en este móvil');
+  };
+  const ce = $('#conectar-entreno');
+  if (ce) ce.onclick = async () => {
+    const c = await conexionEntreno();
+    if (!c) return toast('Entreno no está conectada en este móvil: pon la URL y la clave a mano');
+    ce.disabled = true; ce.textContent = 'Conectando…';
+    try { await conectar(c); toast('Conectada a tu hoja'); } catch (e) { toast('No se pudo conectar: ' + e.message); }
+    render();
+  };
+  const f = $('#f-conexion');
+  if (f) f.onsubmit = async ev => {
+    ev.preventDefault();
+    const b = $('button[type=submit]', f); b.disabled = true; b.textContent = 'Conectando…';
+    try { await conectar({ url: f.url.value.trim(), clave: f.clave.value }); toast('Conectada a tu hoja'); render(); }
+    catch (e) { toast('No se pudo conectar: ' + e.message); b.disabled = false; b.textContent = 'Conectar'; }
+  };
+}
+
 /* ---------- Actualizaciones de la app ---------- */
 async function registrarSW() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
@@ -1053,3 +1298,4 @@ function mostrarActualizacion(reg) {
 render();
 avisoInicial();
 registrarSW();
+iniciarSync();

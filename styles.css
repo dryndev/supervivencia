@@ -369,3 +369,14 @@ details > * + * { margin-top: 10px; }
 /* v19: borrar el reto o requisito de hoy */
 .borrar-hoy { margin: 6px 0 0; text-align: center; font-size: 13px; }
 .borrar-hoy .enlace { color: var(--muted); }
+
+/* v20: sincronizar con la hoja de Google */
+.estado-sync { font-weight: 700; margin: 8px 0; }
+.estado-sync::before { content: '● '; }
+.estado-sync.e-ok::before { color: #6cc070; }
+.estado-sync.e-sync::before, .estado-sync.e-pendiente::before { color: var(--accent); }
+.estado-sync.e-error, .estado-sync.e-error::before { color: #e46a5a; }
+.estado-sync.e-offline::before, .estado-sync.e-local::before { color: var(--muted); }
+details.mano { margin-top: 10px; }
+details.mano summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+details.mano form { margin-top: 10px; }
