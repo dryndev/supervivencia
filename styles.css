@@ -389,3 +389,7 @@ details.mano form { margin-top: 10px; }
 .sorpresa h3 { font-size: 19px; margin: 0; }
 .reto.libre .enlace { justify-self: start; }
 .dia .sorp { position: absolute; top: 2px; right: 3px; font-size: 10px; line-height: 1; font-weight: 400; }
+
+/* v27: cuatro pestañas en Editar */
+.segmentos.cuatro { grid-template-columns: repeat(2, 1fr); }
+.segmentos.cuatro button { font-size: 14px; padding: 8px 2px; min-height: 40px; }

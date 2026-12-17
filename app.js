@@ -8,7 +8,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const leer = (k, d) => { try { const v = localStorage.getItem('superv.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
-const SINCRONIZABLES = new Set(['dias', 'tareas', 'misRetos', 'misRequisitos', 'inicio', 'perfil']);
+const SINCRONIZABLES = new Set(['dias', 'tareas', 'misRetos', 'misRequisitos', 'misSorpresas', 'inicio', 'perfil']);
 var SYNC_LISTA = false;   // var: guardar() se usa antes de que se cargue la parte de sincronizar
 const guardar = (k, v) => {
   try { localStorage.setItem('superv.' + k, JSON.stringify(v)); } catch { toast('No se pudo guardar en este móvil'); }
@@ -88,7 +88,7 @@ if (!leer('migr23', false) && Array.isArray(leer('misRequisitos', null))) {
   LQ = nueva; guardar('misRequisitos', nueva);
 }
 guardar('migr23', true);
-const editadas = () => !!(leer('misRetos', null) || leer('misRequisitos', null));
+const editadas = () => !!(leer('misRetos', null) || leer('misRequisitos', null) || leer('misSorpresas', null));
 function guardarListas(retos, reqs) {
   if (retos) { LR = retos; guardar('misRetos', retos); }
   if (reqs) { LQ = reqs; guardar('misRequisitos', reqs); }
@@ -368,6 +368,7 @@ const SORPRESAS = [
   { id: 'palomitas', e: '🍿', cosa: 'una bolsa de maíz', t: 'Hoy puedes hacerte palomitas caseras por la noche.' },
   { id: 'encurtidos', e: '🥒', cosa: 'un tarro de encurtidos', t: 'Hoy los pepinillos y las aceitunas son libres para picar.' },
 ];
+let LS = leer('misSorpresas', null) || SORPRESAS;
 const ANCLA_SORPRESAS = '2026-12-17';
 const lunesDe = k => sumarDias(k, -idxSem(k));
 const diasSemana = lunes => [0, 1, 2, 3, 4, 5, 6].map(i => sumarDias(lunes, i));
@@ -379,12 +380,13 @@ function sorpresasSemana(lunes) {
   const primera = lunes <= ANCLA_SORPRESAS, rnd = mulberry32(hash('sorpresas/' + lunes));
   const mezclar = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const posibles = mezclar(diasSemana(lunes).filter(x => x >= ANCLA_SORPRESAS));
-  const cosas = mezclar([...SORPRESAS]);
+  const cosas = mezclar([...LS]);
+  if (!cosas.length) return { dias: {}, sobran: [] };
   const n = primera ? 1 : semanaCumplida(sumarDias(lunes, -7)) ? 2 : 0;
   const pendientes = primera ? [] : sorpresasSemana(sumarDias(lunes, -7)).sobran;
-  const nuevas = posibles.slice(0, n).sort().map((x, i) => ({ desde: x, s: cosas[i] }));
+  const nuevas = posibles.slice(0, n).sort().map((x, i) => ({ desde: x, s: cosas[i % cosas.length] }));
   const usadas = new Set(nuevas.map(x => x.s.id));
-  const arrastre = pendientes.map(s => ({ desde: lunes, s: usadas.has(s.id) ? cosas.find(c => !usadas.has(c.id)) : s }));
+  const arrastre = pendientes.map(s => ({ desde: lunes, s: usadas.has(s.id) ? cosas.find(c => !usadas.has(c.id)) || s : s }));
   const dias = {}, sobran = [], libre = libreDeSemana(lunes), fin = sumarDias(lunes, 6);
   // Las que llegan del domingo pasado o caían en el día libre pasan al siguiente día con hueco
   for (const { desde, s } of [...arrastre, ...nuevas].sort((a, b) => a.desde.localeCompare(b.desde))) {
@@ -395,7 +397,11 @@ function sorpresasSemana(lunes) {
   return { dias, sobran };
 }
 /** La sorpresa de un día (solo se sabe al llegar ese día) */
-const sorpresaDe = k => k <= hoy() ? sorpresasSemana(lunesDe(k)).dias[k] || null : null;
+function sorpresaDe(k) {
+  if (k > hoy()) return null;
+  const s = sorpresasSemana(lunesDe(k)).dias[k];
+  return s ? dia(k).sorpresa || s : null;
+}
 const bloqueSorpresa = k => {
   const s = sorpresaDe(k);
   return s ? `<section class="card sorpresa"><span class="emoji" aria-hidden="true">${s.e}</span>
@@ -568,6 +574,8 @@ function vistaHoy() {
   const or = al(retosDia(k), LR), oq = al(reqsDia(k), LQ).map(q => q.id === 'tareas' ? { id: 'tareas' } : q);
   const saga = sagaActual();
   if (JSON.stringify([or, oq, saga]) !== JSON.stringify([dia(k).or, dia(k).oq, dia(k).saga])) cambiarDia(k, d => { d.or = or; d.oq = oq; d.saga = saga; });
+  const sp = sorpresaDe(k);
+  if (sp && !dia(k).sorpresa) cambiarDia(k, d => { d.sorpresa = { id: sp.id, e: sp.e, cosa: sp.cosa, t: sp.t }; });
   if (reqDe(k).id === 'tareas' && !dia(k).tareas) cambiarDia(k, d => { d.tareas = tareasDe(k).map(x => ({ id: x.id, t: x.t })); });
   const r = retoDe(k), manana = sumarDias(k, 1), revelado = new Date().getHours() >= HORA_REVELAR;
   const { actual } = rachas();
@@ -696,7 +704,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v26 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v27 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -803,18 +811,19 @@ function avisoInicial() {
 /* ---------- Editar las listas ---------- */
 let pestEditar = 'retos';
 function vistaEditar() {
-  const esR = pestEditar === 'retos', lista = esR ? LR : LQ;
+  const esR = pestEditar === 'retos', esS = pestEditar === 'sorpresas', lista = esR ? LR : esS ? LS : LQ;
   const pestanas = `<header class="cab"><div><p class="sub">Tus listas</p><h1>Editar</h1></div></header>
-  <div class="segmentos tres">
+  <div class="segmentos cuatro">
     <button type="button" class="${esR ? 'on' : ''}" data-pest="retos">Retos (${LR.length})</button>
     <button type="button" class="${pestEditar === 'requisitos' ? 'on' : ''}" data-pest="requisitos">Requisitos (${LQ.length})</button>
-    <button type="button" class="${pestEditar === 'tareas' ? 'on' : ''}" data-pest="tareas">Tareas (${pendientes().length})</button></div>`;
+    <button type="button" class="${pestEditar === 'tareas' ? 'on' : ''}" data-pest="tareas">Tareas (${pendientes().length})</button>
+    <button type="button" class="${esS ? 'on' : ''}" data-pest="sorpresas">Sorpresas (${LS.length})</button></div>`;
   if (pestEditar === 'tareas') return pestanas + vistaTareas();
   return `
   ${pestanas}
-  <button type="button" class="btn primario ancho" data-nuevo>+ Añadir ${esR ? 'reto' : 'requisito'}</button>
+  <button type="button" class="btn primario ancho" data-nuevo>+ Añadir ${esR ? 'reto' : esS ? 'sorpresa' : 'requisito'}</button>
   <section class="card lista-dias">${lista.map((o, i) => `<button type="button" class="fila-dia" data-editar="${i}"><span class="emoji-p">${esc(o.e)}</span>
-    <span><b>${esc(o.t)}</b><small>${esR ? `${TIPOS[o.tipo] || ''} · ${'💀'.repeat(o.d || 1)}` : o.cuando === 'primera' ? 'Una vez, antes de la primera comida' : 'Antes de cada comida'}</small></span>
+    <span><b>${esc(o.t)}</b><small>${esS ? esc(o.cosa) : esR ? `${TIPOS[o.tipo] || ''} · ${'💀'.repeat(o.d || 1)}` : o.cuando === 'primera' ? 'Una vez, antes de la primera comida' : 'Antes de cada comida'}</small></span>
     <span class="res-p">›</span></button>`).join('')}</section>
   <p class="nota">Los cambios se guardan solo en este móvil. Al cambiar las listas cambia el sorteo de los próximos días, así que ya no coincidirá con el de otras personas. Lo que te ha tocado hoy no cambia.</p>
   ${editadas() ? '<button type="button" class="btn ancho" data-fabrica>Volver a las listas de fábrica</button>' : ''}`;
@@ -961,7 +970,37 @@ document.addEventListener('click', ev => {
   guardarTareas(); render();
 });
 
+function formSorpresa(i) {
+  const o = i == null ? { e: '🎁' } : LS[i];
+  hoja(`<div class="hoja-cab"><h2>${i == null ? 'Nueva' : 'Editar'} sorpresa</h2><button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button></div>
+    <form id="f-editar" class="form-editar" autocomplete="off">
+      <div class="dos-col emoji-col">
+        <label class="campo"><span>Emoji</span><input name="e" value="${esc(o.e)}" maxlength="8" required></label>
+        <label class="campo"><span>Lo que flota en la orilla</span><input name="cosa" value="${esc(o.cosa || '')}" maxlength="60" placeholder="una nevera de playa" required></label></div>
+      <label class="campo"><span>El capricho</span><textarea name="t" rows="2" maxlength="120" placeholder="Hoy puedes comer yogures." required>${esc(o.t || '')}</textarea></label>
+      <div class="fila-btns">${i != null ? `<button type="button" class="btn peligro" data-borrar-item ${LS.length <= 2 ? 'disabled title="Tiene que haber al menos 2"' : ''}>Borrar</button>` : ''}
+        <button type="submit" class="btn primario">Guardar</button></div>
+    </form>`, ev => {
+    if (!ev.target.closest('[data-borrar-item]') || !confirm(`¿Borrar «${o.t}»?`)) return;
+    LS = LS.filter((_, j) => j !== i); guardar('misSorpresas', LS);
+    cerrarHoja(); render(); toast('Borrada');
+  });
+  const f = $('#f-editar');
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const nuevo = { id: o.id || 'mia-' + Date.now().toString(36), e: f.e.value.trim(), cosa: f.cosa.value.trim(), t: f.t.value.trim() };
+    if (!nuevo.e || !nuevo.cosa || !nuevo.t) return;
+    const l = [...LS];
+    if (i == null) l.push(nuevo); else l[i] = nuevo;
+    LS = l; guardar('misSorpresas', l);
+    // Si es la sorpresa de hoy, hoy también se ve con los cambios
+    cambiarDia(hoy(), d => { if (d.sorpresa?.id === nuevo.id) d.sorpresa = nuevo; });
+    cerrarHoja(); render(); toast(i == null ? 'Añadida' : 'Guardada');
+  };
+}
+
 function formEditar(i) {
+  if (pestEditar === 'sorpresas') return formSorpresa(i);
   const esR = pestEditar === 'retos', lista = esR ? LR : LQ;
   const o = i == null ? (esR ? { e: '🎯', tipo: 'mono', d: 3, reglas: [] } : { e: '💪', cuando: 'primera' }) : lista[i];
   const num = (n, label, v, ph) => `<label class="campo"><span>${label}</span><input name="${n}" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" value="${v ?? ''}" placeholder="${ph}"></label>`;
@@ -1043,9 +1082,9 @@ document.addEventListener('click', ev => {
   if (t.dataset.pest) { pestEditar = t.dataset.pest; render(); }
   else if ('nuevo' in t.dataset) formEditar(null);
   else if (t.dataset.editar) formEditar(Number(t.dataset.editar));
-  else if ('fabrica' in t.dataset && confirm('¿Volver a las listas de fábrica? Se perderán los retos y requisitos que hayas añadido o cambiado.')) {
-    try { localStorage.removeItem('superv.misRetos'); localStorage.removeItem('superv.misRequisitos'); } catch { }
-    LR = RETOS; LQ = REQUISITOS; ordenes.clear(); cambioLocal(); render(); toast('Listas de fábrica');
+  else if ('fabrica' in t.dataset && confirm('¿Volver a las listas de fábrica? Se perderán los retos, requisitos y sorpresas que hayas añadido o cambiado.')) {
+    try { localStorage.removeItem('superv.misRetos'); localStorage.removeItem('superv.misRequisitos'); localStorage.removeItem('superv.misSorpresas'); } catch { }
+    LR = RETOS; LQ = REQUISITOS; LS = SORPRESAS; ordenes.clear(); cambioLocal(); render(); toast('Listas de fábrica');
   }
 });
 
@@ -1084,7 +1123,7 @@ function enlazar() {
     hoja(`<h2>¿Usar hoy el día libre?</h2><p>Comes lo que quieras, pero el requisito sigue. Solo hay uno por semana.</p>
       <div class="fila-btns"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn primario" data-si>🏖️ Usarlo</button></div>`, ev => {
       if (!ev.target.closest('[data-si]')) return;
-      cambiarDia(k, d => { d.libre = true; }); cerrarHoja(); render(); scrollTo(0, 0);
+      cambiarDia(k, d => { d.libre = true; d.sorpresa = undefined; }); cerrarHoja(); render(); scrollTo(0, 0);
     });
   });
   $$('[data-borrar-hoy]').forEach(b => b.onclick = () => borrarDeHoy(b.dataset.borrarHoy));
@@ -1139,7 +1178,7 @@ function enlazar() {
   enlazarSync();
   const ex = $('#exportar');
   if (ex) ex.onclick = () => {
-    const blob = new Blob([JSON.stringify({ app: 'supervivencia', formato: 1, inicio: inicio(), dias: DIAS, misRetos: leer('misRetos', null), misRequisitos: leer('misRequisitos', null), perfil: leer('perfil', null), tareas: TAREAS }, null, 1)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ app: 'supervivencia', formato: 1, inicio: inicio(), dias: DIAS, misRetos: leer('misRetos', null), misRequisitos: leer('misRequisitos', null), misSorpresas: leer('misSorpresas', null), perfil: leer('perfil', null), tareas: TAREAS }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `supervivencia-${hoy()}.json`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1153,6 +1192,7 @@ function enlazar() {
       if (j.inicio && j.inicio < inicio()) guardar('inicio', j.inicio);
       if (j.perfil && typeof j.perfil === 'object') guardar('perfil', j.perfil);
       if (Array.isArray(j.tareas)) { const ids = new Set(TAREAS.map(x => x.id)); TAREAS = [...TAREAS, ...j.tareas.filter(x => x?.id && x.t && !ids.has(x.id))]; guardarTareas(); }
+      if (Array.isArray(j.misSorpresas) && j.misSorpresas.length) { LS = j.misSorpresas; guardar('misSorpresas', LS); }
       if (Array.isArray(j.misRetos) || Array.isArray(j.misRequisitos)) guardarListas(Array.isArray(j.misRetos) ? j.misRetos : null, Array.isArray(j.misRequisitos) ? j.misRequisitos : null);
       toast('Copia recuperada'); render();
     } catch { toast('Ese archivo no es una copia de Supervivencia'); }
@@ -1223,6 +1263,8 @@ function filasLocales() {
   fila('sv_ajustes', { id: 'inicio', valor: inicio() });
   const p = leer('perfil', null);
   if (p) fila('sv_ajustes', { id: 'perfil', valor: JSON.stringify(p) });
+  const ms = leer('misSorpresas', null);
+  if (Array.isArray(ms)) fila('sv_ajustes', { id: 'sorpresas', valor: JSON.stringify(ms) });
   return f;
 }
 const claveP = (t, id) => t + '|' + id;
@@ -1276,6 +1318,9 @@ function aplicarFilas(filas) {
   LR = lr.length ? lr : RETOS; LQ = lq.length ? lq : REQUISITOS; ordenes.clear();
   if (filas.sv_ajustes.inicio) guardarSilencio('inicio', vals('sv_ajustes', 'inicio').valor);
   if (filas.sv_ajustes.perfil) guardarSilencio('perfil', json(vals('sv_ajustes', 'perfil').valor, {}));
+  const ms = filas.sv_ajustes.sorpresas ? json(vals('sv_ajustes', 'sorpresas').valor, null) : null;
+  guardarSilencio('misSorpresas', Array.isArray(ms) && ms.length ? ms : null);
+  LS = Array.isArray(ms) && ms.length ? ms : SORPRESAS;
 }
 
 async function sincronizar() {
@@ -1283,7 +1328,7 @@ async function sincronizar() {
   if (sincronizandoYa) { otraSync = true; return; }
   if (!navigator.onLine) { estadoSync = 'offline'; return pintarSync(); }
   sincronizandoYa = true; estadoSync = 'sync'; pintarSync();
-  const antes = JSON.stringify([DIAS, TAREAS, LR, LQ, inicio(), leer('perfil', null)]);
+  const antes = JSON.stringify([DIAS, TAREAS, LR, LQ, LS, inicio(), leer('perfil', null)]);
   const primera = !leer('syncHecha', false);
   try {
     const pend = detectarCambios(), enviados = primera ? {} : { ...pend };
@@ -1331,7 +1376,7 @@ async function sincronizar() {
   } finally {
     sincronizandoYa = false;
     pintarSync();
-    const cambio = JSON.stringify([DIAS, TAREAS, LR, LQ, inicio(), leer('perfil', null)]) !== antes;
+    const cambio = JSON.stringify([DIAS, TAREAS, LR, LQ, LS, inicio(), leer('perfil', null)]) !== antes;
     const escribiendo = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
     if (cambio && !escribiendo && !$('.fondo')) render();
     if (otraSync && estadoSync !== 'error') { otraSync = false; programarSync(500); }
