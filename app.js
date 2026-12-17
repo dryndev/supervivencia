@@ -478,14 +478,14 @@ function avisarLogros(antes) {
     setTimeout(() => c.remove(), 2600);
   }, 1900);
 }
-function bloqueLogros() {
+function bloqueLogros(suelto = false) {
   const g = logros(), n = LOGROS.filter(l => g[l.id]).length;
-  return `<details class="card logros" ${n ? '' : 'open'}>
-    <summary><b>🏅 Logros</b><span>${n} de ${LOGROS.length}</span></summary>
+  return `<${suelto ? 'div' : 'details'} class="card logros" ${n || suelto ? '' : 'open'}>
+    ${suelto ? '' : `<summary><b>🏅 Logros</b><span>${n} de ${LOGROS.length}</span></summary>`}
     <div class="logros-rejilla">${LOGROS.map(l => `<div class="logro ${g[l.id] ? 'si' : ''}" title="${esc(l.d)}">
       <span class="e" aria-hidden="true">${g[l.id] ? l.e : '🔒'}</span><b>${esc(l.t)}</b>
       <small>${g[l.id] ? `Conseguido el ${fechaCorta(g[l.id])}` : esc(l.d)}</small></div>`).join('')}</div>
-  </details>`;
+  </${suelto ? 'div' : 'details'}>`;
 }
 
 /* ---------- Piezas ---------- */
@@ -593,10 +593,10 @@ function pesosDesdeInicio() {
 }
 function bloquePeso() {
   const ps = pesosDesdeInicio(), boton = '<button type="button" class="btn peso-btn" data-apuntar-peso>+ Apuntar peso</button>';
-  if (!ps.length) return `<section class="card peso"><div class="peso-cab"><h3>⚖️ Peso</h3>${boton}</div></section>`;
+  if (!ps.length) return `<section class="card peso">${boton}</section>`;
   const a = ps[0], b = ps.at(-1), dif = Math.round((b.kg - a.kg) * 10) / 10;
-  const cab = `<div class="peso-cab"><h3>⚖️ Peso</h3>${ps.length > 1 ? `<span class="peso-dif ${dif <= 0 ? 'baja' : 'sube'}">${dif > 0 ? '+' : dif < 0 ? '−' : ''}${kgTxt(Math.abs(dif))} kg</span>` : ''}</div>
-    <p class="sub">${kgTxt(b.kg)} kg${ps.length > 1 ? ` · desde ${kgTxt(a.kg)} kg el ${fechaCorta(a.fecha)}` : ` el ${fechaCorta(b.fecha)}`}</p>`;
+  const cab = `<div class="peso-cab"><span class="sub">${kgTxt(b.kg)} kg${ps.length > 1 ? ` · desde ${kgTxt(a.kg)} kg el ${fechaCorta(a.fecha)}` : ` el ${fechaCorta(b.fecha)}`}</span>${ps.length > 1 ? `<span class="peso-dif ${dif <= 0 ? 'baja' : 'sube'}">${dif > 0 ? '+' : dif < 0 ? '−' : ''}${kgTxt(Math.abs(dif))} kg</span>` : ''}</div>
+    `;
   if (ps.length < 2) return `<section class="card peso">${cab}${boton}</section>`;
   // Gráfico: x = días, y = kilos (con un poco de margen y 3 marcas redondas)
   const W = 320, H = 150, L = 34, Rm = 10, T = 12, B = 22;
@@ -733,31 +733,55 @@ function vistaDiario() {
   const s = rachas(), total = s.ok + s.ko;
   const nombreMes = primero.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
   const recientes = Object.keys(DIAS).filter(k => k <= h && tieneAlgo(DIAS[k])).sort().reverse().slice(0, 30);
-  return `
-  <header class="cab"><div><p class="sub">Tu historial</p><h1>Diario</h1></div></header>
-  <section class="stats">
+  const pref = prefDiario(), n = LOGROS.filter(l => logros()[l.id]).length;
+  const secciones = {
+    stats: ['📊 Rachas', '', `<section class="stats">
     <div class="stat"><b>${s.actual}</b><span>Racha actual</span></div>
     <div class="stat"><b>${s.mejor}</b><span>Mejor racha</span></div>
     <div class="stat"><b>${s.ok}</b><span>Superados</span></div>
     <div class="stat"><b>${total ? Math.round(s.ok / total * 100) + '%' : '–'}</b><span>Éxito</span></div>
-  </section>
-  ${bloquePeso()}
-  <section class="card cal">
+  </section>`],
+    peso: ['⚖️ Peso', '', bloquePeso()],
+    cal: ['📅 Calendario', '', `<section class="card cal">
     <div class="cal-cab"><button type="button" class="btn icono" data-mes="-1" aria-label="Mes anterior">‹</button>
       <h3>${nombreMes}</h3><button type="button" class="btn icono" data-mes="1" aria-label="Mes siguiente">›</button></div>
     <div class="semana">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}</div>
     <div class="rejilla">${celdas.join('')}</div>
     <p class="leyenda"><span><i class="ok"></i>Superado</span><span><i class="ko"></i>Caído</span><span><i class="pend"></i>Sin marcar</span></p>
-  </section>
-  ${recientes.length ? `<h2 class="sec">Últimos días</h2><section class="card lista-dias">${recientes.map(k => {
+  </section>`],
+    dias: ['📝 Últimos días', '', recientes.length ? `<section class="card lista-dias">${recientes.map(k => {
     const r = retoDe(k), d = DIAS[k];
     return `<button type="button" class="fila-dia" data-dia="${k}"><span class="emoji-p">${r.e}</span>
       <span><b>${esc(r.t)}</b><small>${fechaLarga(k)} · ${esc(reqDe(k).t)}${d.nota ? ' · ' + esc(d.nota.slice(0, 50)) : ''}</small></span>
       <span class="res-p">${d.res === 'ok' ? '✅' : d.res === 'ko' ? '💀' : '·'}</span></button>`;
-  }).join('')}</section>` : '<p class="vacio">Aún no has marcado ningún día. Supera el reto de hoy y aparecerá aquí.</p>'}
-  <a class="card enlace-saga-libro" href="#/saga"><span aria-hidden="true">📖</span><span><b>Leer mi saga</b><small>Todos tus capítulos seguidos, con tu diario</small></span><span aria-hidden="true">›</span></a>
-  ${bloqueLogros()}
+  }).join('')}</section>` : '<p class="vacio">Aún no has marcado ningún día. Supera el reto de hoy y aparecerá aquí.</p>'],
+    saga: ['📖 Mi saga', '', '<a class="card enlace-saga-libro" href="#/saga"><span aria-hidden="true">📖</span><span><b>Leer mi saga</b><small>Todos tus capítulos seguidos, con tu diario</small></span><span aria-hidden="true">›</span></a>'],
+    logros: ['🏅 Logros', `${n} de ${LOGROS.length}`, bloqueLogros(true)],
+  };
+  const orden = [...pref.orden.filter(id => secciones[id]), ...Object.keys(secciones).filter(id => !pref.orden.includes(id))];
+  return `
+  <header class="cab"><div><p class="sub">Tu historial</p><h1>Diario</h1></div></header>
+  <div id="secciones-diario">${orden.map(id => {
+    const [t, extra, html] = secciones[id];
+    return `<details class="sec-d" data-sec="${id}" ${pref.plegadas.includes(id) ? '' : 'open'}>
+      <summary class="sec-cab"><b>${t}</b>${extra ? `<small>${extra}</small>` : ''}<span class="sec-flecha" aria-hidden="true">›</span></summary>
+      <div class="sec-cuerpo">${html}</div></details>`;
+  }).join('')}</div>
 `;
+}
+/* Orden y secciones plegadas del diario (solo en este móvil) */
+const prefDiario = () => { const p = leer('diarioSecc', {}); return { orden: Array.isArray(p.orden) ? p.orden : [], plegadas: Array.isArray(p.plegadas) ? p.plegadas : [] }; };
+function enlazarDiario() {
+  const cont = $('#secciones-diario');
+  if (!cont) return;
+  for (const d of $$('.sec-d', cont)) d.ontoggle = () => {
+    const p = prefDiario(), id = d.dataset.sec;
+    p.plegadas = d.open ? p.plegadas.filter(x => x !== id) : [...new Set([...p.plegadas, id])];
+    guardar('diarioSecc', p);
+  };
+  reordenarPulsando(cont, { item: '.sec-d', asa: '.sec-cab', clase: 'ordenando', alSoltar: els => {
+    guardar('diarioSecc', { ...prefDiario(), orden: els.map(x => x.dataset.sec) });
+  } });
 }
 
 function vistaInfo() {
@@ -795,7 +819,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v28 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v29 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -1259,6 +1283,7 @@ function enlazar() {
   }
   $$('main [data-dia]').forEach(b => b.onclick = () => abrirDia(b.dataset.dia));
   enlazarPeso();
+  enlazarDiario();
   $$('[data-leer-saga]').forEach(b => b.onclick = () => { sagaLeida = b.dataset.leerSaga; render(); });
   const irHoy = $('[data-ir-hoy]');
   if (irHoy) irHoy.onclick = ev => { ev.preventDefault(); ($(`#cap-${k}`) || $$('.capitulo').at(-1))?.scrollIntoView({ block: 'start' }); };
