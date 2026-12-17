@@ -81,6 +81,13 @@ if (!leer('migr8', false) && Array.isArray(leer('misRequisitos', null))) {
   LQ = nueva; guardar('misRequisitos', nueva);
 }
 guardar('migr8', true);
+// v23: requisitos de hombros, core y brazos (para que cuadren con los días de Entreno). Se añaden una vez a las listas editadas.
+if (!leer('migr23', false) && Array.isArray(leer('misRequisitos', null))) {
+  const nueva = [...LQ];
+  for (const id of ['laterales', 'abdominales', 'curl-biceps', 'triceps-polea', 'plancha']) if (!nueva.some(q => q.id === id)) nueva.push({ ...REQUISITOS.find(x => x.id === id) });
+  LQ = nueva; guardar('misRequisitos', nueva);
+}
+guardar('migr23', true);
 const editadas = () => !!(leer('misRetos', null) || leer('misRequisitos', null));
 function guardarListas(retos, reqs) {
   if (retos) { LR = retos; guardar('misRetos', retos); }
@@ -92,10 +99,120 @@ const retosDia = k => dia(k).or || opciones(LR, sorteo(LR, 'supervivencia', k), 
 function reqsDia(k) {
   let o = dia(k).oq;
   if (!o) {
-    o = opciones(LQ, sorteo(LQ, 'requisito', k), 'cambio-requisito', k);
+    // Hoy y lo que viene: solo los que cuadran con Entreno ese día (si no cuadra ninguno, todos)
+    const lista = k >= hoy() ? listaQEntreno(k) : LQ, base0 = sorteo(LQ, 'requisito', k);
+    const base = lista.includes(base0) ? base0 : lista[Math.floor(mulberry32(hash('entreno/' + k))() * lista.length)];
+    o = opciones(lista, base, 'cambio-requisito', k);
     if (k >= hoy() && pendientes().length && diaTareas(k)) o = [{ id: 'tareas' }, ...o.slice(0, CAMBIOS)];
   }
   return o.map(vivo(k));
+}
+/* ---------- Coordinado con Entreno (v23) ----------
+ * Supervivencia lee los datos de Entreno de este móvil (es la misma web): qué grupos has hecho o te tocan cada día.
+ * Un requisito de fuerza solo sale si trabaja grupos que tocan ese día en Entreno: así no repites el de ayer ni
+ * cansas el de mañana, y el día de descanso es descanso. Los que no son de fuerza (andar, escaleras, tareas…) valen siempre. */
+const sinAcentos = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function gruposDe(texto) {
+  const t = sinAcentos(texto).replace(/jalon(es)? al pecho/g, 'jalon'), g = new Set();
+  if (/pecho|flexion|aperturas/.test(t)) g.add('pecho');
+  if (/espalda|jalon|\bremos?\b|remero|dominad/.test(t)) g.add('espalda');
+  if (/pierna|cuadriceps|femoral|sentadilla|zancada|gemelo/.test(t)) g.add('piernas');
+  if (/hombro|elevaciones laterales|press militar/.test(t)) g.add('hombros');
+  if (/biceps|brazos/.test(t)) g.add('biceps');
+  if (/triceps|brazos|fondos/.test(t)) g.add('triceps');
+  if (/abdominal|\bcore\b|plancha|crunch/.test(t)) g.add('core');
+  return g;
+}
+const gruposReq = q => (q && q.id !== 'tareas' ? gruposDe(`${q.t} ${q.texto}`) : new Set());
+let ENTRENO = null;   // { S: el estado de Entreno, dl: lo apuntado en sus días }
+const gruposCache = new Map();
+function leerEntreno() {
+  return new Promise(res => {
+    let r, hecho = false;
+    const fin = v => { if (!hecho) { hecho = true; res(v); } };
+    setTimeout(() => fin(null), 1500);
+    try { r = indexedDB.open('entreno', 1); } catch { return fin(null); }
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onerror = () => fin(null);
+    r.onsuccess = () => {
+      try {
+        const db = r.result, q = db.transaction('kv', 'readonly').objectStore('kv').get('estado');
+        q.onsuccess = () => { db.close(); fin(q.result || null); };
+        q.onerror = () => { db.close(); fin(null); };
+      } catch { fin(null); }
+    };
+  });
+}
+async function cargarEntreno() {
+  const S = await leerEntreno();
+  let dl = {};
+  try { dl = JSON.parse(localStorage.getItem('entreno.dias')) || {}; } catch { }
+  const usa = S && S.ejercicios && (Object.keys(S.entrenos || {}).length || S.rutinas?.['plan-semanal']);
+  ENTRENO = usa ? { S, dl } : null;
+  gruposCache.clear();
+}
+/** Lo de Entreno un día: los grupos (pecho, espalda…) y los nombres de sus categorías. Días pasados: lo que hiciste.
+ *  Hoy y lo que viene: lo hecho y lo que queda en ese día (con tus cambios en el día, si quitaste o añadiste). */
+function entrenoDia(k) {
+  if (!ENTRENO) return null;
+  if (gruposCache.has(k)) return gruposCache.get(k);
+  const { S, dl } = ENTRENO, vale = id => S.ejercicios[id] && !S.ejercicios[id].borrado;
+  const ids = Object.values(S.entrenos || {}).filter(e => !e.borrado && e.fecha === k && vale(e.ejercicioId)).map(e => e.ejercicioId);
+  if (k >= hoy()) {
+    const D0 = dl[k] || {}, quitados = D0.quitados || [], items = D0.items || [];
+    for (const it of items) if (vale(it.ejercicioId) && (it.series || []).some(x => !x.hecha)) ids.push(it.ejercicioId);
+    const plan = S.rutinas?.['plan-semanal'], rid = plan && !plan.borrado ? (plan.ejercicios || [])[idxSem(k)] : '';
+    const rut = rid && S.rutinas[rid] && !S.rutinas[rid].borrado ? S.rutinas[rid] : null;
+    if (rut) for (const id of rut.ejercicios || []) if (vale(id) && !quitados.includes(id) && !items.some(it => it.ejercicioId === id)) ids.push(id);
+  }
+  const g = new Set(), nombres = [];
+  for (const id of ids) {
+    const e = S.ejercicios[id], c = S.categorias?.[e.categoriaId], cat = c && !c.borrado ? c.nombre : '';
+    let gs = gruposDe(cat);
+    if (!gs.size) gs = gruposDe(e.nombre);
+    gs.forEach(x => g.add(x));
+    const n = cat || e.nombre;
+    if (!nombres.includes(n)) nombres.push(n);
+  }
+  const res = { g, nombres };
+  gruposCache.set(k, res);
+  return res;
+}
+/** ¿Cuadra este requisito con lo de Entreno ese día? */
+function cuadra(q, k) {
+  const G = gruposReq(q);
+  if (!G.size) return true;
+  const E = entrenoDia(k);
+  return !E || [...G].every(x => E.g.has(x));
+}
+function listaQEntreno(k) { const l = LQ.filter(q => cuadra(q, k)); return l.length ? l : LQ; }
+/** Si el requisito de hoy ya no cuadra con Entreno (has cambiado el plan o el día) y aún no lo has empezado,
+ *  se cambia por otro que cuadre. No gasta cambios. */
+function ajustarHoyEntreno() {
+  const k = hoy(), d = dia(k), ops = d.oq, i = d.iq || 0;
+  if (!ENTRENO || !ops || d.res || (d.comidas || []).length || !ops[i] || ops[i].id === 'tareas') return;
+  const actual = LQ.find(x => x.id === ops[i].id) || ops[i];
+  if (cuadra(actual, k)) return;
+  const r = mulberry32(hash(`entreno-ajuste/${k}/${actual.id}`)), nuevas = [...ops];
+  for (let j = i; j < nuevas.length; j++) {
+    const q = LQ.find(x => x.id === nuevas[j].id) || nuevas[j];
+    if (q.id === 'tareas' || cuadra(q, k)) continue;
+    const libres = LQ.filter(x => cuadra(x, k) && !nuevas.some(o => o.id === x.id));
+    if (libres.length) nuevas[j] = libres[Math.floor(r() * libres.length)];
+  }
+  if (nuevas[i].id === actual.id) return;
+  cambiarDia(k, x => { x.oq = nuevas; x.ajusteEntreno = actual.t; });
+}
+/** La línea bajo el requisito: qué toca en Entreno ese día y si se ha cambiado para cuadrar */
+function notaEntreno(k, q) {
+  const E = k >= hoy() ? entrenoDia(k) : null;
+  if (!E) return '';
+  const cuando = k === hoy() ? 'hoy' : 'ese día';
+  const txt = E.nombres.length ? `en Entreno ${cuando} toca${E.nombres.length > 1 ? 'n' : ''} ${listaY(E.nombres.map(minuscula))}` : `en Entreno ${cuando} es descanso`;
+  const aj = dia(k).ajusteEntreno;
+  if (aj && aj !== q.t) return `<p class="nota entreno-nota">🏋️ Cambiado para cuadrar con Entreno («${esc(aj)}» no tocaba): ${esc(txt)}.</p>`;
+  if (gruposReq(q).size) return `<p class="nota entreno-nota">🏋️ Cuadra con Entreno: ${esc(txt)}.</p>`;
+  return '';
 }
 /* ---------- Tus tareas: un requisito con tu propia lista ----------
  * tareas = [{ id, t, hecha: 'YYYY-MM-DD' }]. Dos días al azar de cada semana, nunca seguidos, el requisito es hacer UNA tarea antes
@@ -380,6 +497,7 @@ function bloqueRequisito(k) {
   const libre = q.cuando === 'primera' && comidas.length, agotado = q.pasos && comidas.length >= q.pasos.length;
   return `<section class="card requisito">
     ${tarjetaReq(q, k)}
+    ${notaEntreno(k, q)}
     ${libre ? `<p class="ganado">✅ Cumplido a las ${comidas[0]}. Ya puedes comer el resto del día (según tu reto).</p>`
       : agotado ? `<p class="ganado">✅ Todas las tareas hechas. Hoy ya no hay más comidas.</p>`
       : `<button type="button" class="btn primario ancho" data-comida>${q.pasos ? `✅ Hecho: ${esc(q.pasos[comidas.length].toLowerCase())}` : q.cuando === 'primera' ? '✅ Hecho: ya puedo comer' : '✅ Hecho: me he ganado una comida'}</button>`}
@@ -403,6 +521,7 @@ function bloqueResultado(k, esHoy) {
 /* ---------- Vistas ---------- */
 function vistaHoy() {
   const k = hoy();
+  ajustarHoyEntreno();
   // Lo que tocó hoy ya no cambia (pero si editas uno de esos retos o requisitos, se ve con tus cambios)
   const al = (ops, lista) => ops.map(x => lista.find(y => y.id === x.id) || x);
   const or = al(retosDia(k), LR), oq = al(reqsDia(k), LQ).map(q => q.id === 'tareas' ? { id: 'tareas' } : q);
@@ -534,7 +653,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v22 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v23 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -1295,7 +1414,12 @@ function mostrarActualizacion(reg) {
   document.body.append(b);
 }
 
-render();
-avisoInicial();
+// Primero se leen los datos de Entreno (para que el requisito de hoy ya cuadre con ellos)
+cargarEntreno().finally(() => { render(); avisoInicial(); });
 registrarSW();
 iniciarSync();
+// Al volver a la app (por ejemplo, desde Entreno), se vuelven a leer
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  cargarEntreno().then(() => { if (!document.querySelector('.fondo') && !document.activeElement?.matches?.('input, textarea')) render(); });
+});

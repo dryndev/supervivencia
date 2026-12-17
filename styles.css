@@ -380,3 +380,6 @@ details > * + * { margin-top: 10px; }
 details.mano { margin-top: 10px; }
 details.mano summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 details.mano form { margin-top: 10px; }
+
+/* v23: coordinado con Entreno */
+.entreno-nota { margin: 8px 0 0; font-size: 13px; }

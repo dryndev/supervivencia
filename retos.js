@@ -104,6 +104,11 @@ const REQUISITOS = [
   { id: 'zancadas', e: '🦿', t: 'Curl femoral', cuando: 'cada', texto: 'Antes de cada comida, 15 curls femorales en la multiestación.' },
   { id: 'burpees', e: '🔥', t: '10 burpees', cuando: 'cada', texto: 'Antes de cada comida, 10 burpees.' },
   { id: 'circuito', e: '🤸', t: 'Mini circuito', cuando: 'cada', texto: 'Antes de cada comida, en la multiestación: 10 de press de pecho, 10 jalones al pecho y 10 extensiones de cuádriceps.' },
+  { id: 'laterales', e: '🏋️', t: 'Elevaciones laterales', cuando: 'cada', texto: 'Antes de cada comida, 15 elevaciones laterales de hombro con mancuernas.' },
+  { id: 'abdominales', e: '🧱', t: 'Abdominales', cuando: 'cada', texto: 'Antes de cada comida, 20 abdominales.' },
+  { id: 'curl-biceps', e: '🔩', t: 'Curl de bíceps', cuando: 'cada', texto: 'Antes de cada comida, 15 curls de bíceps con mancuernas.' },
+  { id: 'triceps-polea', e: '💥', t: 'Extensión de tríceps', cuando: 'cada', texto: 'Antes de cada comida, 15 extensiones de tríceps en la polea alta de la multiestación.' },
+  { id: 'plancha', e: '🪵', t: 'La plancha', cuando: 'primera', texto: 'Antes de la primera comida, aguantas 3 planchas de un minuto (descansa lo que necesites entre ellas).' },
 
   // ---------- Una vez, antes de la primera comida ----------
   { id: 'cazador', e: '🏹', t: 'El cazador', cuando: 'primera', texto: 'No puedes comer nada hasta haber andado 15.000 pasos. Primero se caza, luego se come.' },
