@@ -560,7 +560,13 @@ function bloqueTareas(k) {
 function bloqueRequisito(k) {
   if (reqDe(k).id === 'tareas') return bloqueTareas(k);
   const q = reqDe(k), comidas = dia(k).comidas || [];
+  // Siempre se puede hacer una tarea de la lista en vez del requisito: cuenta para todo el día
+  const lugar = dia(k).tareaLugar;
+  if (lugar) return `<section class="card requisito">${tarjetaReq(q, k)}
+    <p class="ganado">✅ Hiciste una tarea en su lugar: <b>${esc(lugar.t)}</b>. Ya puedes comer el resto del día (según tu reto).
+      <button type="button" class="enlace" data-tarea="${esc(lugar.id)}" data-lugar>deshacer</button></p></section>`;
   const libre = q.cuando === 'primera' && comidas.length, agotado = q.pasos && comidas.length >= q.pasos.length;
+  const pend = k === hoy() && !libre && !agotado ? pendientes() : [];
   return `<section class="card requisito">
     ${tarjetaReq(q, k)}
     ${libre ? `<p class="ganado">✅ Cumplido a las ${comidas[0]}. Ya puedes comer el resto del día (según tu reto).</p>`
@@ -569,6 +575,8 @@ function bloqueRequisito(k) {
     ${q.cuando === 'cada' && comidas.length ? `<p class="nota">Comidas ganadas hoy: ${comidas.map(c => `<b>${c}</b>`).join(' · ')} <button type="button" class="enlace" data-quitar-comida>deshacer la última</button></p>` : ''}
     ${botonCambio(k, 'iq')}
     ${k === hoy() ? botonBorrarHoy('iq', q) : ''}
+    ${pend.length ? `<details class="mano lugar"><summary>📋 Hacer una tarea en su lugar</summary>
+      <div class="tareas-hoy">${pend.map(x => `<button type="button" class="tarea" data-tarea="${esc(x.id)}" data-lugar><span class="caja" aria-hidden="true"></span><span>${esc(x.t)}</span></button>`).join('')}</div></details>` : ''}
   </section>`;
 }
 
@@ -819,7 +827,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v29 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v30 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -837,6 +845,7 @@ function abrirDia(k) {
       ${d.ir || d.iq ? `<p class="nota">Cambiaste ${[d.ir && `el reto ${d.ir === 1 ? 'una vez' : 'dos veces'}`, d.iq && `el requisito ${d.iq === 1 ? 'una vez' : 'dos veces'}`].filter(Boolean).join(' y ')}.</p>` : ''}
       ${r.piezas && d.piezas ? `<p class="nota">Comiste ${d.piezas} de ${r.piezas}.</p>` : ''}
       ${(d.comidas || []).length ? `<p class="nota">Comidas ganadas: ${d.comidas.join(' · ')}</p>` : ''}
+      ${d.tareaLugar ? `<p class="nota">En lugar del requisito hiciste una tarea: ${esc(d.tareaLugar.t)}</p>` : ''}
       ${bloqueResultado(k, false)}
       <label class="campo nota-pasada"><span>Diario de este día</span>
       <textarea id="nota-pasada" rows="3" maxlength="1000" placeholder="Apunta lo que quieras de este día…">${esc(d.nota || '')}</textarea></label>`;
@@ -1262,7 +1271,10 @@ function enlazar() {
     t.hecha = marcar ? k : undefined;
     if (!marcar) delete t.hecha;
     guardarTareas();
-    cambiarDia(k, d => { d.comidas = marcar ? [...(d.comidas || []), horaAhora()] : (d.comidas || []).slice(0, -1); });
+    cambiarDia(k, d => {
+      d.comidas = marcar ? [...(d.comidas || []), horaAhora()] : (d.comidas || []).slice(0, -1);
+      if ('lugar' in b.dataset) d.tareaLugar = marcar ? { id: t.id, t: t.t } : undefined;
+    });
     render();
     if (marcar) toast('🎉 ¡Tarea hecha! A comer.');
   });

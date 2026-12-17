@@ -426,3 +426,8 @@ details.mano form { margin-top: 10px; }
 .ordenando .sec-cuerpo { display: none; }
 .ordenando .sec-d { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 2px 10px; }
 .peso-cab .sub { margin: 0; }
+
+/* v30: hacer una tarea en lugar del requisito */
+details.lugar { border: 0; padding: 0; }
+details.lugar summary { color: var(--accent); font-weight: 600; font-size: 14px; padding: 4px 0; }
+details.lugar .tareas-hoy { margin-top: 8px; }
