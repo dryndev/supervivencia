@@ -203,17 +203,6 @@ function ajustarHoyEntreno() {
   if (nuevas[i].id === actual.id) return;
   cambiarDia(k, x => { x.oq = nuevas; x.ajusteEntreno = actual.t; });
 }
-/** La línea bajo el requisito: qué toca en Entreno ese día y si se ha cambiado para cuadrar */
-function notaEntreno(k, q) {
-  const E = k >= hoy() ? entrenoDia(k) : null;
-  if (!E) return '';
-  const cuando = k === hoy() ? 'hoy' : 'ese día';
-  const txt = E.nombres.length ? `en Entreno ${cuando} toca${E.nombres.length > 1 ? 'n' : ''} ${listaY(E.nombres.map(minuscula))}` : `en Entreno ${cuando} es descanso`;
-  const aj = dia(k).ajusteEntreno;
-  if (aj && aj !== q.t) return `<p class="nota entreno-nota">🏋️ Cambiado para cuadrar con Entreno («${esc(aj)}» no tocaba): ${esc(txt)}.</p>`;
-  if (gruposReq(q).size) return `<p class="nota entreno-nota">🏋️ Cuadra con Entreno: ${esc(txt)}.</p>`;
-  return '';
-}
 /* ---------- Tus tareas: un requisito con tu propia lista ----------
  * tareas = [{ id, t, hecha: 'YYYY-MM-DD' }]. Dos días al azar de cada semana, nunca seguidos, el requisito es hacer UNA tarea antes
  * de comer, a elegir entre 3 (las primeras pendientes de tu lista). Si ese día lo cambias, vuelve un par de días después. */
@@ -497,7 +486,6 @@ function bloqueRequisito(k) {
   const libre = q.cuando === 'primera' && comidas.length, agotado = q.pasos && comidas.length >= q.pasos.length;
   return `<section class="card requisito">
     ${tarjetaReq(q, k)}
-    ${notaEntreno(k, q)}
     ${libre ? `<p class="ganado">✅ Cumplido a las ${comidas[0]}. Ya puedes comer el resto del día (según tu reto).</p>`
       : agotado ? `<p class="ganado">✅ Todas las tareas hechas. Hoy ya no hay más comidas.</p>`
       : `<button type="button" class="btn primario ancho" data-comida>${q.pasos ? `✅ Hecho: ${esc(q.pasos[comidas.length].toLowerCase())}` : q.cuando === 'primera' ? '✅ Hecho: ya puedo comer' : '✅ Hecho: me he ganado una comida'}</button>`}
@@ -653,7 +641,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v23 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v24 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
