@@ -580,8 +580,7 @@ function vistaHoy() {
   ${botonCambio(k, 'ir')}
   ${botonBorrarHoy('ir', r)}
   <div id="reloj">${reloj(r, k)}</div>
-  ${bloquePiezas(r, k)}
-  ${!libreDeSemana(k) && !dia(k).res ? '<button type="button" class="btn ancho libre-btn" data-libre="1">🏖️ Usar el día libre</button>' : ''}`}
+  ${bloquePiezas(r, k)}`}
   ${bloqueRequisito(k)}
   ${bloqueResultado(k, true)}
   <section class="card">
@@ -591,7 +590,8 @@ function vistaHoy() {
   <section class="manana ${revelado ? 'visto' : ''}">
     ${revelado ? `<p class="sub">Mañana te toca</p>${tarjetaReto(retosDia(manana)[0], { k: manana })}${tarjetaReq(reqsDia(manana)[0], manana)}`
       : `<p>🔮 Lo de mañana se revela a las ${HORA_REVELAR}:00, para que te dé tiempo a prepararte.</p>`}
-  </section>`;
+  </section>
+  ${!libreDeSemana(k) && !dia(k).res ? '<button type="button" class="btn ancho libre-btn" data-libre="1">🏖️ Usar el día libre</button>' : ''}`;
 }
 
 /* ---------- Mi saga: la historia de cada día seguida, como un libro, con tu diario debajo ---------- */
@@ -696,7 +696,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v25 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v26 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
