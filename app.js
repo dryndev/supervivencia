@@ -125,6 +125,21 @@ function gruposDe(texto) {
 }
 const gruposReq = q => (q && q.id !== 'tareas' ? gruposDe(`${q.t} ${q.texto}`) : new Set());
 let ENTRENO = null;   // { S: el estado de Entreno, dl: lo apuntado en sus días }
+let PESOS = [];       // tu peso corporal: [{ fecha, kg }] de más antiguo a más reciente (Entreno + lo apuntado aquí)
+let PESOS_ENTRENO = [];
+/* El peso apuntado aquí va a un buzón que Entreno recoge al abrirse (y lo guarda y sincroniza como suyo) */
+const leerBuzon = () => { try { const b = JSON.parse(localStorage.getItem('entreno.pesosBuzon')); return Array.isArray(b) ? b : []; } catch { return []; } };
+function unirPesos() {
+  const m = new Map(PESOS_ENTRENO.map(x => [x.fecha, x]));
+  for (const x of leerBuzon()) if (x.fecha && x.kg > 0) m.set(x.fecha, { fecha: x.fecha, kg: x.kg });
+  PESOS = [...m.values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+function apuntarPeso(fecha, kg) {
+  const b = leerBuzon().filter(x => x.fecha !== fecha);
+  b.push({ fecha, kg, en: new Date().toISOString() });
+  try { localStorage.setItem('entreno.pesosBuzon', JSON.stringify(b)); } catch { return toast('No se pudo guardar'); }
+  unirPesos();
+}
 const gruposCache = new Map();
 function leerEntreno() {
   return new Promise(res => {
@@ -149,6 +164,9 @@ async function cargarEntreno() {
   try { dl = JSON.parse(localStorage.getItem('entreno.dias')) || {}; } catch { }
   const usa = S && S.ejercicios && (Object.keys(S.entrenos || {}).length || S.rutinas?.['plan-semanal']);
   ENTRENO = usa ? { S, dl } : null;
+  PESOS_ENTRENO = Object.values(S?.pesos || {}).filter(x => !x.borrado && x.fecha && Number(x.kg) > 0)
+    .map(x => ({ fecha: x.fecha, kg: Number(x.kg) }));
+  unirPesos();
   gruposCache.clear();
 }
 /** Lo de Entreno un día: los grupos (pecho, espalda…) y los nombres de sus categorías. Días pasados: lo que hiciste.
@@ -565,6 +583,78 @@ function bloqueResultado(k, esHoy) {
     <button class="btn" type="button" data-res="ko">💀 He caído</button></div></section>`;
 }
 
+/* ---------- Peso (de Entreno) ---------- */
+const kgTxt = v => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+/** Desde el último peso de antes de empezar Supervivencia (o el primero que haya) hasta hoy */
+function pesosDesdeInicio() {
+  if (!PESOS.length) return [];
+  const ini = inicio(), antes = PESOS.filter(x => x.fecha <= ini).at(-1);
+  return PESOS.filter(x => x.fecha >= (antes ? antes.fecha : PESOS[0].fecha));
+}
+function bloquePeso() {
+  const ps = pesosDesdeInicio(), boton = '<button type="button" class="btn peso-btn" data-apuntar-peso>+ Apuntar peso</button>';
+  if (!ps.length) return `<section class="card peso"><div class="peso-cab"><h3>⚖️ Peso</h3>${boton}</div></section>`;
+  const a = ps[0], b = ps.at(-1), dif = Math.round((b.kg - a.kg) * 10) / 10;
+  const cab = `<div class="peso-cab"><h3>⚖️ Peso</h3>${ps.length > 1 ? `<span class="peso-dif ${dif <= 0 ? 'baja' : 'sube'}">${dif > 0 ? '+' : dif < 0 ? '−' : ''}${kgTxt(Math.abs(dif))} kg</span>` : ''}</div>
+    <p class="sub">${kgTxt(b.kg)} kg${ps.length > 1 ? ` · desde ${kgTxt(a.kg)} kg el ${fechaCorta(a.fecha)}` : ` el ${fechaCorta(b.fecha)}`}</p>`;
+  if (ps.length < 2) return `<section class="card peso">${cab}${boton}</section>`;
+  // Gráfico: x = días, y = kilos (con un poco de margen y 3 marcas redondas)
+  const W = 320, H = 150, L = 34, Rm = 10, T = 12, B = 22;
+  const t0 = fechaDe(a.fecha).getTime(), t1 = Math.max(fechaDe(b.fecha).getTime(), t0 + 864e5);
+  const kgs = ps.map(x => x.kg), lo0 = Math.min(...kgs), hi0 = Math.max(...kgs), m = Math.max(0.5, (hi0 - lo0) * 0.15);
+  const pasoY = [0.5, 1, 2, 5, 10].find(v => (hi0 - lo0 + 2 * m) / v <= 4) || 20;
+  const lo = Math.floor((lo0 - m) / pasoY) * pasoY, hi = Math.ceil((hi0 + m) / pasoY) * pasoY;
+  const X = f => L + (fechaDe(f).getTime() - t0) / (t1 - t0) * (W - L - Rm), Y = kg => T + (hi - kg) / (hi - lo) * (H - T - B);
+  const marcas = []; for (let v = lo; v <= hi + 1e-9; v += pasoY) marcas.push(v);
+  const puntos = ps.map(x => [X(x.fecha), Y(x.kg)]);
+  return `<section class="card peso">${cab}
+    <svg class="grafico-peso" viewBox="0 0 ${W} ${H}" role="img" aria-label="Peso de ${kgTxt(a.kg)} a ${kgTxt(b.kg)} kilos">
+      ${marcas.map(v => `<line class="rej" x1="${L}" x2="${W - Rm}" y1="${Y(v)}" y2="${Y(v)}"/><text class="eje" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${kgTxt(v)}</text>`).join('')}
+      <text class="eje" x="${L}" y="${H - 6}">${fechaCorta(a.fecha)}</text><text class="eje" x="${W - Rm}" y="${H - 6}" text-anchor="end">${fechaCorta(b.fecha)}</text>
+      <polyline class="linea" points="${puntos.map(p => p.join(',')).join(' ')}"/>
+      ${puntos.map(([x, y], i) => `<circle class="pt" cx="${x}" cy="${y}" r="${i === puntos.length - 1 ? 4.5 : 3.5}" data-i="${i}"/>`).join('')}
+      <g class="tip" hidden><rect rx="5" height="20"/><text y="14"></text></g>
+    </svg>${boton}</section>`;
+}
+/** Tocar o pasar por el gráfico: muestra el peso del punto más cercano */
+function enlazarPeso() {
+  const ap = $('[data-apuntar-peso]');
+  if (ap) ap.onclick = () => {
+    const ult = PESOS.at(-1);
+    hoja(`<div class="hoja-cab"><h2>Apuntar peso</h2><button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button></div>
+      <form id="f-peso" class="form-editar" autocomplete="off">
+        <div class="dos-col"><label class="campo"><span>Kilos</span><input name="kg" type="text" inputmode="decimal" placeholder="${ult ? kgTxt(ult.kg) : 'p. ej. 80,5'}" required></label>
+        <label class="campo"><span>Día</span><input name="fecha" type="date" value="${hoy()}" max="${hoy()}" required></label></div>
+        <button type="submit" class="btn primario ancho">Guardar</button></form>`);
+    const f = $('#f-peso');
+    f.kg.focus();
+    f.onsubmit = ev => {
+      ev.preventDefault();
+      const kg = parseFloat(f.kg.value.replace(',', '.'));
+      if (!(kg >= 20 && kg <= 400)) return toast('Escribe un peso válido (p. ej. 80,5)');
+      apuntarPeso(f.fecha.value || hoy(), Math.round(kg * 10) / 10);
+      cerrarHoja(); render(); toast('Peso guardado');
+    };
+  };
+  const svg = $('.grafico-peso');
+  if (!svg) return;
+  const ps = pesosDesdeInicio(), pts = $$('.pt', svg), tip = $('.tip', svg), r = $('rect', tip), t = $('text', tip);
+  const mostrar = ev => {
+    const caja = svg.getBoundingClientRect(), x = (ev.clientX - caja.left) / caja.width * 320;
+    let mejor = 0;
+    pts.forEach((p, i) => { if (Math.abs(p.cx.baseVal.value - x) < Math.abs(pts[mejor].cx.baseVal.value - x)) mejor = i; });
+    const p = pts[mejor], d = ps[mejor];
+    pts.forEach(q => q.classList.toggle('on', q === p));
+    t.textContent = `${kgTxt(d.kg)} kg · ${fechaCorta(d.fecha)}`;
+    tip.hidden = false;
+    const w = t.getComputedTextLength() + 12, px = Math.min(320 - 10 - w, Math.max(34, p.cx.baseVal.value - w / 2));
+    const py = p.cy.baseVal.value > 40 ? p.cy.baseVal.value - 28 : p.cy.baseVal.value + 10;
+    r.setAttribute('width', w); r.setAttribute('x', px); r.setAttribute('y', py); t.setAttribute('x', px + 6); t.setAttribute('y', py + 14);
+  };
+  svg.onpointermove = svg.onpointerdown = mostrar;
+  svg.onpointerleave = () => { tip.hidden = true; pts.forEach(q => q.classList.remove('on')); };
+}
+
 /* ---------- Vistas ---------- */
 function vistaHoy() {
   const k = hoy();
@@ -651,6 +741,7 @@ function vistaDiario() {
     <div class="stat"><b>${s.ok}</b><span>Superados</span></div>
     <div class="stat"><b>${total ? Math.round(s.ok / total * 100) + '%' : '–'}</b><span>Éxito</span></div>
   </section>
+  ${bloquePeso()}
   <section class="card cal">
     <div class="cal-cab"><button type="button" class="btn icono" data-mes="-1" aria-label="Mes anterior">‹</button>
       <h3>${nombreMes}</h3><button type="button" class="btn icono" data-mes="1" aria-label="Mes siguiente">›</button></div>
@@ -704,7 +795,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v27 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v28 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -1167,6 +1258,7 @@ function enlazar() {
     nota.onchange = () => { const h = $('main .historia'); if (h) h.outerHTML = bloqueHistoria(k); };
   }
   $$('main [data-dia]').forEach(b => b.onclick = () => abrirDia(b.dataset.dia));
+  enlazarPeso();
   $$('[data-leer-saga]').forEach(b => b.onclick = () => { sagaLeida = b.dataset.leerSaga; render(); });
   const irHoy = $('[data-ir-hoy]');
   if (irHoy) irHoy.onclick = ev => { ev.preventDefault(); ($(`#cap-${k}`) || $$('.capitulo').at(-1))?.scrollIntoView({ block: 'start' }); };

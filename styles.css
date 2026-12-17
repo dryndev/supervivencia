@@ -393,3 +393,19 @@ details.mano form { margin-top: 10px; }
 /* v27: cuatro pestañas en Editar */
 .segmentos.cuatro { grid-template-columns: repeat(2, 1fr); }
 .segmentos.cuatro button { font-size: 14px; padding: 8px 2px; min-height: 40px; }
+
+/* v28: peso (de Entreno) en el diario */
+.peso { display: grid; gap: 4px; }
+.peso-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.peso-dif { font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; color: var(--text); }
+.peso-dif.baja::before { content: '▼ '; font-size: 13px; color: var(--ok); }
+.peso-dif.sube::before { content: '▲ '; font-size: 13px; color: var(--ko); }
+.peso-btn { justify-self: start; margin-top: 6px; }
+.grafico-peso { width: 100%; height: auto; display: block; margin-top: 6px; touch-action: pan-y; }
+.grafico-peso .rej { stroke: var(--line); stroke-width: 1; }
+.grafico-peso .eje { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.grafico-peso .linea { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.grafico-peso .pt { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+.grafico-peso .pt.on { r: 6; }
+.grafico-peso .tip rect { fill: var(--text); }
+.grafico-peso .tip text { fill: var(--card); font-size: 11px; font-weight: 700; }
