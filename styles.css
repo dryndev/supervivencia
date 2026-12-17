@@ -380,3 +380,12 @@ details > * + * { margin-top: 10px; }
 details.mano { margin-top: 10px; }
 details.mano summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 details.mano form { margin-top: 10px; }
+
+/* v25: sorpresas y día libre */
+.sorpresa { display: flex; gap: 14px; align-items: flex-start; border: 2px solid #e0a526; }
+.sorpresa .emoji { font-size: 32px; line-height: 1; width: 56px; height: 56px; display: grid; place-items: center; background: rgba(224, 165, 38, .18); border-radius: 14px; flex: none; }
+.sorpresa .tipo { color: #b7790f; }
+.sorpresa p { margin: 2px 0 4px; color: var(--text2); font-size: 14px; }
+.sorpresa h3 { font-size: 19px; margin: 0; }
+.reto.libre .enlace { justify-self: start; }
+.dia .sorp { position: absolute; top: 2px; right: 3px; font-size: 10px; line-height: 1; font-weight: 400; }

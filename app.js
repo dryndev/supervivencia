@@ -300,7 +300,7 @@ function historia(k) {
   const rnd = mulberry32(hash(`historia/${id}/${k}`)), elige = a => a[Math.floor(rnd() * a.length)];
   return [
     S.capitulos[(n - 1) % S.capitulos.length],
-    conAzar(r.historias?.[id] || S.retos[r.id] || S.generico.replace('{r}', r.t), r, k),
+    dia(k).libre ? 'Hoy el mar está en calma y la isla te da de todo: día libre.' : conAzar(r.historias?.[id] || S.retos[r.id] || S.generico.replace('{r}', r.t), r, k),
     conAzar(q.historias?.[id] || S.requisitos[q.id] || S.requisitoGenerico[q.cuando === 'primera' ? 'primera' : 'cada'], q, k),
     'Tu equivalente de hoy: ' + minuscula(conAzar(q.texto, q, k)),
     elige(S.final),
@@ -354,6 +354,59 @@ function rachas() {
   return { actual, mejor, ok: vals.filter(v => v === 'ok').length, ko: vals.filter(v => v === 'ko').length };
 }
 
+/* ---------- Sorpresas y día libre ----------
+ * Sorpresas: 2 por semana en días al azar si cumpliste la semana anterior (la primera semana, 1 desde ANCLA_SORPRESAS).
+ * Solo valen el día que tocan y no se ven antes. Si caen en tu día libre, pasan al siguiente día que haya hueco.
+ * Día libre: uno por semana (de lunes a domingo); ese día no hay reto de comida, pero el requisito sigue. */
+const SORPRESAS = [
+  { id: 'yogures', e: '🥛', cosa: 'una nevera de playa', t: 'Hoy puedes comer yogures.' },
+  { id: 'almuerzo', e: '🧺', cosa: 'una cesta de pícnic', t: 'Hoy el almuerzo es libre, pero sano.' },
+  { id: 'frutos-secos', e: '🥜', cosa: 'un saquito de frutos secos', t: 'Hoy puedes comer un puñado de frutos secos entre horas.' },
+  { id: 'fruta', e: '🍎', cosa: 'una caja de fruta', t: 'Hoy la fruta es libre entre horas.' },
+  { id: 'pan', e: '🍞', cosa: 'una hogaza de pan', t: 'Hoy puedes comer pan con la comida o una tostada con aceite.' },
+  { id: 'doble', e: '🍲', cosa: 'una olla bien cerrada', t: 'Hoy puedes repetir plato en una comida.' },
+  { id: 'palomitas', e: '🍿', cosa: 'una bolsa de maíz', t: 'Hoy puedes hacerte palomitas caseras por la noche.' },
+  { id: 'encurtidos', e: '🥒', cosa: 'un tarro de encurtidos', t: 'Hoy los pepinillos y las aceitunas son libres para picar.' },
+];
+const ANCLA_SORPRESAS = '2026-12-17';
+const lunesDe = k => sumarDias(k, -idxSem(k));
+const diasSemana = lunes => [0, 1, 2, 3, 4, 5, 6].map(i => sumarDias(lunes, i));
+const libreDeSemana = k => diasSemana(lunesDe(k)).find(x => dia(x).libre) || null;
+const semanaCumplida = lunes => diasSemana(lunes).every(x => x < ANCLA_SORPRESAS || dia(x).res === 'ok');
+/** { dias: { 'YYYY-MM-DD': sorpresa }, sobran: las que no cupieron (pasan a la semana siguiente) } */
+function sorpresasSemana(lunes) {
+  if (sumarDias(lunes, 6) < ANCLA_SORPRESAS) return { dias: {}, sobran: [] };
+  const primera = lunes <= ANCLA_SORPRESAS, rnd = mulberry32(hash('sorpresas/' + lunes));
+  const mezclar = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const posibles = mezclar(diasSemana(lunes).filter(x => x >= ANCLA_SORPRESAS));
+  const cosas = mezclar([...SORPRESAS]);
+  const n = primera ? 1 : semanaCumplida(sumarDias(lunes, -7)) ? 2 : 0;
+  const pendientes = primera ? [] : sorpresasSemana(sumarDias(lunes, -7)).sobran;
+  const nuevas = posibles.slice(0, n).sort().map((x, i) => ({ desde: x, s: cosas[i] }));
+  const usadas = new Set(nuevas.map(x => x.s.id));
+  const arrastre = pendientes.map(s => ({ desde: lunes, s: usadas.has(s.id) ? cosas.find(c => !usadas.has(c.id)) : s }));
+  const dias = {}, sobran = [], libre = libreDeSemana(lunes), fin = sumarDias(lunes, 6);
+  // Las que llegan del domingo pasado o caían en el día libre pasan al siguiente día con hueco
+  for (const { desde, s } of [...arrastre, ...nuevas].sort((a, b) => a.desde.localeCompare(b.desde))) {
+    let k = desde;
+    while (k <= fin && (k === libre || dias[k])) k = sumarDias(k, 1);
+    if (k <= fin) dias[k] = s; else sobran.push(s);
+  }
+  return { dias, sobran };
+}
+/** La sorpresa de un día (solo se sabe al llegar ese día) */
+const sorpresaDe = k => k <= hoy() ? sorpresasSemana(lunesDe(k)).dias[k] || null : null;
+const bloqueSorpresa = k => {
+  const s = sorpresaDe(k);
+  return s ? `<section class="card sorpresa"><span class="emoji" aria-hidden="true">${s.e}</span>
+    <div><span class="tipo">🎁 Sorpresa</span><p>Encuentras flotando en la orilla ${esc(s.cosa)}.</p><h3>${esc(s.t)}</h3></div></section>` : '';
+};
+const tarjetaLibre = quitar => `<article class="reto grande libre">
+    <div class="reto-cab"><span class="emoji" aria-hidden="true">🏖️</span>
+      <div><span class="tipo">Día libre</span><h2>Hoy comes lo que quieras</h2></div></div>
+    ${quitar ? '<button type="button" class="enlace" data-libre="">Quitar el día libre</button>' : ''}
+  </article>`;
+
 /* ---------- Logros: rachas y retos duros ----------
  * Se calculan con lo que has marcado (nada se guarda aparte): si cambias un día, los logros se recalculan. */
 const LOGROS = [
@@ -380,7 +433,7 @@ function logros() {
     if (res === 'ok') {
       st.racha = prev && sumarDias(prev, 1) === k ? st.racha + 1 : 1; prev = k;
       st.ok++;
-      const d = retoDe(k)?.d || 0;
+      const d = DIAS[k].libre ? 0 : retoDe(k)?.d || 0;
       if (d >= 4) st.d4++;
       if (d >= 5) st.d5++;
     } else if (res === 'ko') { st.racha = 0; prev = null; }
@@ -522,11 +575,13 @@ function vistaHoy() {
   <header class="cab"><div><p class="sub">Día ${numDia(k) + 1} · ${fechaLarga(k)}</p><h1>El reto de hoy</h1></div>
     ${actual ? `<span class="racha" title="Racha de días superados">🔥 ${actual}</span>` : ''}</header>
   ${bloqueHistoria(k)}
-  ${tarjetaReto(r, { grande: true, k })}
+  ${bloqueSorpresa(k)}
+  ${dia(k).libre ? tarjetaLibre(!dia(k).res) : `${tarjetaReto(r, { grande: true, k })}
   ${botonCambio(k, 'ir')}
   ${botonBorrarHoy('ir', r)}
   <div id="reloj">${reloj(r, k)}</div>
   ${bloquePiezas(r, k)}
+  ${!libreDeSemana(k) && !dia(k).res ? '<button type="button" class="btn ancho libre-btn" data-libre="1">🏖️ Usar el día libre</button>' : ''}`}
   ${bloqueRequisito(k)}
   ${bloqueResultado(k, true)}
   <section class="card">
@@ -575,7 +630,7 @@ function vistaDiario() {
     const k = `${y}-${dos(m)}-${dos(d)}`, res = dia(k).res;
     const cls = k > h ? 'futuro' : res || (k < inicio() ? 'antes' : 'pend');
     celdas.push(`<button type="button" class="dia ${cls} ${k === h ? 'hoy' : ''}" data-dia="${k}" aria-label="${fechaLarga(k)}${res ? ', ' + ESTADO[res] : ''}">
-      <span>${d}</span>${k <= h ? `<i aria-hidden="true">${retoDe(k).e}</i>` : ''}</button>`);
+      <span>${d}</span>${k <= h ? `<i aria-hidden="true">${dia(k).libre ? '🏖️' : retoDe(k).e}</i>` : ''}${sorpresaDe(k) ? '<b class="sorp" aria-hidden="true">🎁</b>' : ''}</button>`);
   }
   const s = rachas(), total = s.ok + s.ko;
   const nombreMes = primero.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
@@ -641,7 +696,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v24 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v25 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -655,7 +710,7 @@ function abrirDia(k) {
       : `<p class="secreto">🔒 Este reto todavía es secreto.<br><small>Se revela la víspera a las ${HORA_REVELAR}:00.</small></p>`;
   } else {
     const r = retoDe(k), d = dia(k);
-    cuerpo = `${bloqueHistoria(k, false)}${tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
+    cuerpo = `${bloqueHistoria(k, false)}${bloqueSorpresa(k)}${d.libre ? tarjetaLibre(false) : tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
       ${d.ir || d.iq ? `<p class="nota">Cambiaste ${[d.ir && `el reto ${d.ir === 1 ? 'una vez' : 'dos veces'}`, d.iq && `el requisito ${d.iq === 1 ? 'una vez' : 'dos veces'}`].filter(Boolean).join(' y ')}.</p>` : ''}
       ${r.piezas && d.piezas ? `<p class="nota">Comiste ${d.piezas} de ${r.piezas}.</p>` : ''}
       ${(d.comidas || []).length ? `<p class="nota">Comidas ganadas: ${d.comidas.join(' · ')}</p>` : ''}
@@ -1024,6 +1079,14 @@ function enlazar() {
     render();
   });
   $$('[data-cambiar]').forEach(b => b.onclick = () => pedirCambio(b.dataset.cambiar));
+  $$('main [data-libre]').forEach(b => b.onclick = () => {
+    if (!b.dataset.libre) { cambiarDia(k, d => { d.libre = undefined; }); return render(); }
+    hoja(`<h2>¿Usar hoy el día libre?</h2><p>Comes lo que quieras, pero el requisito sigue. Solo hay uno por semana.</p>
+      <div class="fila-btns"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn primario" data-si>🏖️ Usarlo</button></div>`, ev => {
+      if (!ev.target.closest('[data-si]')) return;
+      cambiarDia(k, d => { d.libre = true; }); cerrarHoja(); render(); scrollTo(0, 0);
+    });
+  });
   $$('[data-borrar-hoy]').forEach(b => b.onclick = () => borrarDeHoy(b.dataset.borrarHoy));
   const com = $('[data-comida]');
   if (com) com.onclick = () => {
