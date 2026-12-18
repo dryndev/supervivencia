@@ -373,7 +373,7 @@ function rachas() {
 }
 
 /* ---------- Sorpresas y día libre ----------
- * Sorpresas: 2 por semana en días al azar si cumpliste la semana anterior (la primera semana, 1 desde ANCLA_SORPRESAS).
+ * Sorpresas: 2 por semana en días al azar si no caíste ningún día de la semana anterior (la primera semana, 1 desde ANCLA_SORPRESAS).
  * Solo valen el día que tocan y no se ven antes. Si caen en tu día libre, pasan al siguiente día que haya hueco.
  * Día libre: uno por semana (de lunes a domingo); ese día no hay reto de comida, pero el requisito sigue. */
 const SORPRESAS = [
@@ -391,7 +391,8 @@ const ANCLA_SORPRESAS = '2026-12-17';
 const lunesDe = k => sumarDias(k, -idxSem(k));
 const diasSemana = lunes => [0, 1, 2, 3, 4, 5, 6].map(i => sumarDias(lunes, i));
 const libreDeSemana = k => diasSemana(lunesDe(k)).find(x => dia(x).libre) || null;
-const semanaCumplida = lunes => diasSemana(lunes).every(x => x < ANCLA_SORPRESAS || dia(x).res === 'ok');
+// Cumplida = no has caído ningún día (los días aún sin marcar no cuentan en contra)
+const semanaCumplida = lunes => !diasSemana(lunes).some(x => x >= ANCLA_SORPRESAS && dia(x).res === 'ko');
 /** { dias: { 'YYYY-MM-DD': sorpresa }, sobran: las que no cupieron (pasan a la semana siguiente) } */
 function sorpresasSemana(lunes) {
   if (sumarDias(lunes, 6) < ANCLA_SORPRESAS) return { dias: {}, sobran: [] };
