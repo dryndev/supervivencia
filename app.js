@@ -683,6 +683,14 @@ function vistaHoy() {
   <section class="card">
     <label class="campo"><span>Lo que has comido hoy</span>
     <textarea id="nota" rows="3" maxlength="1000" placeholder="Desayuno, comida, cena y lo que hayas picado…">${esc(dia(k).nota || '')}</textarea></label>
+    <details class="calc"><summary>🧮 Calculadora de kcal</summary>
+      <div class="calc-campos">
+        <label class="campo"><span>kcal</span><input id="c-kcal" type="text" inputmode="decimal" placeholder="250"></label>
+        <label class="campo"><span>por (g)</span><input id="c-por" type="text" inputmode="decimal" value="100"></label>
+        <label class="campo"><span>comido (g)</span><input id="c-gramos" type="text" inputmode="decimal" placeholder="150"></label>
+      </div>
+      <p class="calc-res" id="c-res">—</p>
+    </details>
   </section>
   <section class="manana ${revelado ? 'visto' : ''}">
     ${revelado ? `<p class="sub">Mañana te toca</p>${tarjetaReq(reqsDia(manana)[0], manana)}`
@@ -815,7 +823,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v32 · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v33 · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -1273,6 +1281,13 @@ function enlazar() {
     render();
     if (res === 'ok') celebrar();
   });
+  // Calculadora de kcal: kcal por X gramos × los gramos que has comido
+  const cNum = id => parseFloat(($(id)?.value || '').replace(',', '.'));
+  const calcular = () => {
+    const kcal = cNum('#c-kcal'), por = cNum('#c-por'), g = cNum('#c-gramos'), r = kcal / por * g;
+    $('#c-res').textContent = kcal >= 0 && por > 0 && g >= 0 && isFinite(r) ? `${Math.round(r).toLocaleString('es-ES')} kcal` : '—';
+  };
+  $$('.calc input').forEach(i => i.oninput = calcular);
   const nota = $('#nota');
   if (nota) {
     nota.oninput = () => cambiarDia(k, d => { d.nota = nota.value.trim() ? nota.value : undefined; });

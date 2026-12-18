@@ -431,3 +431,8 @@ details.mano form { margin-top: 10px; }
 details.lugar { border: 0; padding: 0; }
 details.lugar summary { color: var(--accent); font-weight: 600; font-size: 14px; padding: 4px 0; }
 details.lugar .tareas-hoy { margin-top: 8px; }
+
+/* Calculadora de kcal */
+details.calc { margin-top: 12px; }
+.calc-campos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-items: end; }
+.calc-res { margin: 0; font-size: 22px; font-weight: 700; text-align: center; }
