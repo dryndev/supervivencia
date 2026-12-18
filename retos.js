@@ -188,6 +188,30 @@ const SAGAS = {
       'cinco-bocados': 'Las reservas están al límite. Cada comida, cinco bocados.',
     },
     generico: 'Hoy la isla impone su ley: «{r}».',
+    // Tu dieta en la historia: mientras el día está abierto, si la cumpliste y si te la saltaste
+    dieta: [
+      'Has hecho inventario y has repartido las raciones del día: lo justo para seguir con fuerzas. Ni un bocado de más, o mañana faltará.',
+      'La despensa del refugio no da para caprichos. Hoy se come lo que está apartado y nada más: así se aguanta en una isla.',
+      'Las raciones están contadas y guardadas en la cueva. La tentación de abrir otra lata va a rondarte todo el día.',
+      'En la isla el peor enemigo no es el hambre, sino el atracón que deja la despensa vacía. Hoy toca disciplina.',
+      'Cada mañana repartes la comida en tres montones: desayuno, comida y cena. Lo que hay en ellos es todo lo que hay.',
+    ],
+    ok: [
+      'Al caer la noche, las reservas siguen intactas. Has comido lo justo, ni un bocado más: así es como se sobrevive.',
+      'Hoy no has tocado lo que no tocaba. La despensa aguanta, y tú también.',
+      'El hambre ha apretado por la tarde, pero no has cedido. Te acuestas con el cuerpo cansado, ligero y un poco más fuerte.',
+      'Has cumplido el racionamiento al pie de la letra. Esta noche la muesca en la roca es más profunda que las demás.',
+    ],
+    ko: [
+      'Esta noche el hambre ha ganado: has abierto las reservas de la semana y has comido más de la cuenta. La isla no perdona, pero mañana amanece otra vez.',
+      'Un descuido, y las raciones de mañana han desaparecido. Te duermes con el estómago lleno y la cabeza pesada.',
+      'Has caído en la tentación de la despensa. No es el final: es una lección que la isla ya te había enseñado.',
+    ],
+    sorpresa: [
+      'Al bajar a la orilla, la marea te tiene preparado un regalo: {cosa}. Un pequeño lujo por resistir.',
+      'Entre las algas aparece {cosa}. Por una vez, la isla te devuelve algo.',
+    ],
+    libre: 'Hoy el mar está en calma y la pesca ha sido abundante: es día de fiesta en la isla y se come sin racionar.',
     // Requisitos: el esfuerzo que hay que hacer en la historia. La app añade detrás su equivalente real (el texto del requisito).
     requisitos: {
       'sentadillas': 'Cada comida se paga acarreando agua: bajar a la fuente y subir con los cubos llenos.',
@@ -283,6 +307,29 @@ const SAGAS = {
       'cinco-bocados': 'La despensa está casi vacía. Cinco bocados por comida.',
     },
     generico: 'Las reservas mandan, y hoy dicen: «{r}».',
+    dieta: [
+      'Las latas del sótano tienen que durar hasta la próxima incursión. Hoy comes tu ración y ni una cucharada más.',
+      'Has apuntado en la pared lo que toca comer hoy. Saltarse el racionamiento ahora es pasar hambre dentro de una semana.',
+      'En el refugio la comida se raciona al gramo. Quien come de más pone en peligro a todos.',
+      'Tres comidas, ni una más. Abrir la despensa a deshoras hace ruido, y el ruido atrae a los infectados.',
+      'El inventario de la despensa es tu reloj: cada lata que sobra es un día más de vida.',
+    ],
+    ok: [
+      'La despensa sigue intacta al anochecer. Has comido lo que tocaba y ni una miga más: un día más de reservas.',
+      'El hambre ha arañado la puerta toda la tarde, igual que ellos. No has abierto.',
+      'Has cumplido el racionamiento. Marcas el día en la pared con una cruz firme.',
+      'Sin atracones, sin ruidos, sin errores. Así es como se llega con vida al invierno.',
+    ],
+    ko: [
+      'A medianoche el hambre pudo más: has asaltado la despensa a oscuras. Las latas vacías ruedan por el suelo y el ruido se oye hasta la calle.',
+      'Te has comido las reservas de mañana. Sobrevives, pero ahora tocará salir antes de incursión.',
+      'Has roto el racionamiento. Ahí fuera no hay segundas oportunidades… salvo la de mañana.',
+    ],
+    sorpresa: [
+      'Al registrar la casa de al lado encuentras {cosa}. Hoy, por una vez, el apocalipsis te sonríe.',
+      'Escondida en el maletero de un coche abandonado aparece una caja, y dentro, {cosa}. Te lo has ganado.',
+    ],
+    libre: 'La incursión de hoy ha sido un éxito: has vuelto con la mochila llena. Noche de fiesta en el refugio, sin racionar.',
     requisitos: {
       'sentadillas': 'Cada comida se paga reforzando la barricada: levantar y colocar sacos de arena.',
       'flexiones': 'Antes de cada comida toca apuntalar la puerta con muebles pesados.',
