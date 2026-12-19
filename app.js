@@ -316,9 +316,10 @@ const capituloDe = k => Math.max(1, Math.round((fechaDe(k) - fechaDe(inicioSaga(
 function historia(k) {
   const id = sagaDe(k), S = SAGAS[id], r = retoDe(k), q = reqDe(k), n = capituloDe(k);
   const rnd = mulberry32(hash(`historia/${id}/${k}`)), elige = a => a[Math.floor(rnd() * a.length)];
+  if (dia(k).planes) return [S.capitulos[(n - 1) % S.capitulos.length], 'Hoy no estás en la isla: tienes planes y el día queda en pausa.', elige(S.final)].join(' ');
   return [
     S.capitulos[(n - 1) % S.capitulos.length],
-    dia(k).libre ? 'Hoy el mar está en calma y la isla te da de todo: día libre.' : conAzar(r.historias?.[id] || S.retos[r.id] || S.generico.replace('{r}', r.t), r, k),
+    dia(k).planes ? 'Hoy no estás en la isla: tienes planes y el día queda en pausa.' : dia(k).libre ? 'Hoy el mar está en calma y la isla te da de todo: día libre.' : conAzar(r.historias?.[id] || S.retos[r.id] || S.generico.replace('{r}', r.t), r, k),
     conAzar(q.historias?.[id] || S.requisitos[q.id] || S.requisitoGenerico[q.cuando === 'primera' ? 'primera' : 'cada'], q, k),
     'Tu equivalente de hoy: ' + minuscula(conAzar(q.texto, q, k)),
     elige(S.final),
@@ -354,21 +355,23 @@ function cambiarDia(k, f) {
 }
 if (!leer('inicio')) guardar('inicio', hoy());
 const inicio = () => leer('inicio', hoy());
-const tieneAlgo = d => d.res || d.nota || (d.comidas || []).length || d.piezas || d.prot;
+const tieneAlgo = d => d.res || d.nota || (d.comidas || []).length || d.piezas || d.prot || d.planes;
 
 function rachas() {
   let actual = 0, mejor = 0, run = 0;
   const h = hoy();
   let k = dia(h).res ? h : sumarDias(h, -1);
-  while (dia(k).res === 'ok') { actual++; k = sumarDias(k, -1); }
+  if (dia(k).planes && !dia(k).res) k = sumarDias(k, -1);
+  while (dia(k).res === 'ok' || dia(k).planes) { if (dia(k).res === 'ok') actual++; k = sumarDias(k, -1); }
   const claves = Object.keys(DIAS).filter(x => x <= h).sort();
   let prev = null;
   for (const c of claves) {
-    if (DIAS[c].res === 'ok') { run = prev && sumarDias(prev, 1) === c ? run + 1 : 1; prev = c; }
+    if (DIAS[c].planes) { if (prev && sumarDias(prev, 1) === c) prev = c; }
+    else if (DIAS[c].res === 'ok') { run = prev && sumarDias(prev, 1) === c ? run + 1 : 1; prev = c; }
     else if (DIAS[c].res === 'ko') { run = 0; prev = null; }
     mejor = Math.max(mejor, run);
   }
-  const vals = claves.map(c => DIAS[c].res).filter(Boolean);
+  const vals = claves.filter(c => !DIAS[c].planes).map(c => DIAS[c].res).filter(Boolean);
   return { actual, mejor, ok: vals.filter(v => v === 'ok').length, ko: vals.filter(v => v === 'ko').length };
 }
 
@@ -410,7 +413,7 @@ function sorpresasSemana(lunes) {
   // Las que llegan del domingo pasado o caían en el día libre pasan al siguiente día con hueco
   for (const { desde, s } of [...arrastre, ...nuevas].sort((a, b) => a.desde.localeCompare(b.desde))) {
     let k = desde;
-    while (k <= fin && (k === libre || dias[k])) k = sumarDias(k, 1);
+    while (k <= fin && (k === libre || dia(k).planes || dias[k])) k = sumarDias(k, 1);
     if (k <= fin) dias[k] = s; else sobran.push(s);
   }
   return { dias, sobran };
@@ -426,6 +429,12 @@ const bloqueSorpresa = k => {
   return s ? `<section class="card sorpresa"><span class="emoji" aria-hidden="true">${s.e}</span>
     <div><span class="tipo">🎁 Sorpresa</span><p>Encuentras flotando en la orilla ${esc(s.cosa)}.</p><h3>${esc(s.t)}</h3></div></section>` : '';
 };
+const tarjetaPlanes = quitar => `<article class="reto grande libre planes">
+    <div class="reto-cab"><span class="emoji" aria-hidden="true">🎉</span>
+      <div><span class="tipo">Hoy tienes planes</span><h2>Día anulado</h2></div></div>
+    <p class="nota">Sin reto ni requisito. No cuenta ni rompe tu racha.</p>
+    ${quitar ? '<button type="button" class="enlace" data-planes="">Quitar los planes</button>' : ''}
+  </article>`;
 const tarjetaLibre = quitar => `<article class="reto grande libre">
     <div class="reto-cab"><span class="emoji" aria-hidden="true">🏖️</span>
       <div><span class="tipo">Día libre</span><h2>Hoy comes lo que quieras</h2></div></div>
@@ -475,6 +484,7 @@ function logros() {
   let prev = null;
   for (const k of Object.keys(DIAS).filter(x => x <= h).sort()) {
     const res = DIAS[k].res;
+    if (DIAS[k].planes) { if (prev && sumarDias(prev, 1) === k) prev = k; continue; }
     if (res === 'ok') {
       st.racha = prev && sumarDias(prev, 1) === k ? st.racha + 1 : 1; prev = k;
       st.ok++;
@@ -705,7 +715,7 @@ function vistaHoy() {
   <header class="cab"><div><p class="sub">Día ${numDia(k) + 1} · ${fechaLarga(k)}</p><h1>El reto de hoy</h1></div>
     ${actual ? `<span class="racha" title="Racha de días superados">🔥 ${actual}</span>` : ''}</header>
   ${bloqueHistoria(k)}
-  ${bloqueSorpresa(k)}
+  ${dia(k).planes ? tarjetaPlanes(true) : `${bloqueSorpresa(k)}
   ${dia(k).libre ? tarjetaLibre(!dia(k).res) : `${tarjetaReto(r, { grande: true, k })}
   ${botonCambio(k, 'ir')}
   ${botonBorrarHoy('ir', r)}
@@ -714,7 +724,7 @@ function vistaHoy() {
   ${bloqueComidaLibre(k)}`}
   ${bloqueProteina(k)}
   ${bloqueRequisito(k)}
-  ${bloqueResultado(k, true)}
+  ${bloqueResultado(k, true)}`}
   <section class="card">
     <label class="campo"><span>Diario de supervivencia</span>
     <textarea id="nota" rows="3" maxlength="1000" placeholder="Cómo lo llevas, qué comiste, qué aprendiste…">${esc(dia(k).nota || '')}</textarea></label>
@@ -731,7 +741,8 @@ function vistaHoy() {
     ${revelado ? `<p class="sub">Mañana te toca</p>${tarjetaReto(retosDia(manana)[0], { k: manana })}${tarjetaReq(reqsDia(manana)[0], manana)}`
       : `<p>🔮 Lo de mañana se revela a las ${HORA_REVELAR}:00, para que te dé tiempo a prepararte.</p>`}
   </section>
-  ${!libreDeSemana(k) && !dia(k).res ? '<button type="button" class="btn ancho libre-btn" data-libre="1">🏖️ Usar el día libre</button>' : ''}`;
+  ${!libreDeSemana(k) && !dia(k).res && !dia(k).planes ? '<button type="button" class="btn ancho libre-btn" data-libre="1">🏖️ Usar el día libre</button>' : ''}
+  ${!dia(k).res && !dia(k).planes ? '<button type="button" class="btn ancho libre-btn" data-planes="1">🎉 Hoy tengo planes</button>' : ''}`;
 }
 
 /* ---------- Mi saga: la historia de cada día seguida, como un libro, con tu diario debajo ---------- */
@@ -768,9 +779,9 @@ function vistaDiario() {
   for (let i = 0; i < hueco; i++) celdas.push('<span></span>');
   for (let d = 1; d <= diasMes; d++) {
     const k = `${y}-${dos(m)}-${dos(d)}`, res = dia(k).res;
-    const cls = k > h ? 'futuro' : res || (k < inicio() ? 'antes' : 'pend');
-    celdas.push(`<button type="button" class="dia ${cls} ${k === h ? 'hoy' : ''}" data-dia="${k}" aria-label="${fechaLarga(k)}${res ? ', ' + ESTADO[res] : ''}">
-      <span>${d}</span>${k <= h ? `<i aria-hidden="true">${dia(k).libre ? '🏖️' : retoDe(k).e}</i>` : ''}${sorpresaDe(k) ? '<b class="sorp" aria-hidden="true">🎁</b>' : ''}</button>`);
+    const cls = k > h ? 'futuro' : dia(k).planes ? 'planes' : res || (k < inicio() ? 'antes' : 'pend');
+    celdas.push(`<button type="button" class="dia ${cls} ${k === h ? 'hoy' : ''}" data-dia="${k}" aria-label="${fechaLarga(k)}${dia(k).planes ? ', con planes' : res ? ', ' + ESTADO[res] : ''}">
+      <span>${d}</span>${k <= h ? `<i aria-hidden="true">${dia(k).planes ? '🎉' : dia(k).libre ? '🏖️' : retoDe(k).e}</i>` : ''}${sorpresaDe(k) ? '<b class="sorp" aria-hidden="true">🎁</b>' : ''}</button>`);
   }
   const s = rachas(), total = s.ok + s.ko;
   const nombreMes = primero.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
@@ -789,10 +800,12 @@ function vistaDiario() {
       <h3>${nombreMes}</h3><button type="button" class="btn icono" data-mes="1" aria-label="Mes siguiente">›</button></div>
     <div class="semana">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}</div>
     <div class="rejilla">${celdas.join('')}</div>
-    <p class="leyenda"><span><i class="ok"></i>Superado</span><span><i class="ko"></i>Caído</span><span><i class="pend"></i>Sin marcar</span></p>
+    <p class="leyenda"><span><i class="ok"></i>Superado</span><span><i class="ko"></i>Caído</span><span><i class="pend"></i>Sin marcar</span><span><i class="planes"></i>Planes</span></p>
   </section>`],
     dias: ['📝 Últimos días', '', recientes.length ? `<section class="card lista-dias">${recientes.map(k => {
     const r = retoDe(k), d = DIAS[k];
+    if (d.planes) return `<button type="button" class="fila-dia" data-dia="${k}"><span class="emoji-p">🎉</span>
+      <span><b>Día con planes</b><small>${fechaLarga(k)}${d.nota ? ' · ' + esc(d.nota.slice(0, 50)) : ''}</small></span><span class="res-p">·</span></button>`;
     return `<button type="button" class="fila-dia" data-dia="${k}"><span class="emoji-p">${r.e}</span>
       <span><b>${esc(r.t)}</b><small>${fechaLarga(k)} · ${esc(reqDe(k).t)}${d.nota ? ' · ' + esc(d.nota.slice(0, 50)) : ''}</small></span>
       <span class="res-p">${d.res === 'ok' ? '✅' : d.res === 'ko' ? '💀' : '·'}</span></button>`;
@@ -842,6 +855,7 @@ function vistaInfo() {
     <p>Cada uno se puede <b>cambiar dos veces</b>. Al cambiar no hay vuelta atrás: el anterior se pierde, y el tercero toca cumplirlo sí o sí.</p>
     <p>El sorteo usa la misma semilla para todo el mundo: el mismo día, a todos nos toca lo mismo (y los mismos recambios). Hay ${LR.length} retos y ${LQ.length} requisitos, y no se repiten hasta que salen todos.</p>
     <p>Cada semana (de lunes a domingo) tienes <b>un día libre</b> y <b>una comida libre</b>, que se salta el reto. Y todos los días, sea cual sea el reto, tomas <b>${PROTEINA} g de proteína</b> lo más pura posible.</p>
+    <p>¿Cena fuera o algún plan? Pulsa <b>🎉 Hoy tengo planes</b> y el día se anula: no cuenta ni rompe la racha.</p>
     <p>En la pestaña <b>Editar</b> puedes cambiar, borrar o añadir tus propios retos y requisitos.</p>
     <p>📝 En <b>Editar › Tareas</b> apuntas tus cosas pendientes. Dos días al azar de cada semana el requisito será hacer una tarea de esa lista antes de comer: te propone las 3 primeras pendientes, pero puedes desplegar la lista y hacer la que quieras. Nunca son dos días seguidos. Si ese día lo cambias, vuelve un par de días después.</p>
     <p>Lo de mañana se ve a partir de las ${HORA_REVELAR}:00, para que puedas hacer la compra o preparar la comida.</p>
@@ -862,7 +876,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v36 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v37 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -876,7 +890,11 @@ function abrirDia(k) {
       : `<p class="secreto">🔒 Este reto todavía es secreto.<br><small>Se revela la víspera a las ${HORA_REVELAR}:00.</small></p>`;
   } else {
     const r = retoDe(k), d = dia(k);
-    cuerpo = `${bloqueHistoria(k, false)}${bloqueSorpresa(k)}${d.libre ? tarjetaLibre(false) : tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
+    if (d.planes) cuerpo = `${bloqueHistoria(k, false)}${tarjetaPlanes(false)}
+      <button type="button" class="btn ancho" data-quitar-planes>Quitar los planes de este día</button>
+      <label class="campo nota-pasada"><span>Diario de este día</span>
+      <textarea id="nota-pasada" rows="3" maxlength="1000" placeholder="Apunta lo que quieras de este día…">${esc(d.nota || '')}</textarea></label>`;
+    else cuerpo = `${bloqueHistoria(k, false)}${bloqueSorpresa(k)}${d.libre ? tarjetaLibre(false) : tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
       ${d.ir || d.iq ? `<p class="nota">Cambiaste ${[d.ir && `el reto ${d.ir === 1 ? 'una vez' : 'dos veces'}`, d.iq && `el requisito ${d.iq === 1 ? 'una vez' : 'dos veces'}`].filter(Boolean).join(' y ')}.</p>` : ''}
       ${r.piezas && d.piezas ? `<p class="nota">Comiste ${d.piezas} de ${r.piezas}.</p>` : ''}
       ${d.prot || d.comidaLibre ? `<p class="nota">${[d.prot && `🥩 Proteína: ${d.prot} de ${PROTEINA} g`, d.comidaLibre && `🍔 Comida libre a las ${esc(d.comidaLibre)}`].filter(Boolean).join(' · ')}</p>` : ''}
@@ -887,6 +905,7 @@ function abrirDia(k) {
       <textarea id="nota-pasada" rows="3" maxlength="1000" placeholder="Apunta lo que quieras de este día…">${esc(d.nota || '')}</textarea></label>`;
   }
   hoja(`<div class="hoja-cab"><h2>${fechaLarga(k)}</h2><button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button></div>${cuerpo}`, ev => {
+    if (ev.target.closest('[data-quitar-planes]')) { cambiarDia(k, d => { d.planes = undefined; }); render(); return abrirDia(k); }
     const b = ev.target.closest('[data-res]');
     if (b) { const antes = logros(); cambiarDia(k, d => { d.res = b.dataset.res || undefined; }); render(); abrirDia(k); avisarLogros(antes); }
   });
@@ -1284,6 +1303,14 @@ function enlazar() {
       <div class="fila-btns"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn primario" data-si>🏖️ Usarlo</button></div>`, ev => {
       if (!ev.target.closest('[data-si]')) return;
       cambiarDia(k, d => { d.libre = true; d.sorpresa = undefined; }); cerrarHoja(); render(); scrollTo(0, 0);
+    });
+  });
+  $$('main [data-planes]').forEach(b => b.onclick = () => {
+    if (!b.dataset.planes) { cambiarDia(k, d => { d.planes = undefined; }); return render(); }
+    hoja(`<h2>¿Hoy tienes planes?</h2><p>El día se anula: sin reto ni requisito, y tu racha queda en pausa.</p>
+      <div class="fila-btns"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn primario" data-si>🎉 Tengo planes</button></div>`, ev => {
+      if (!ev.target.closest('[data-si]')) return;
+      cambiarDia(k, d => { d.planes = true; d.sorpresa = undefined; }); cerrarHoja(); render(); scrollTo(0, 0);
     });
   });
   $$('[data-borrar-hoy]').forEach(b => b.onclick = () => borrarDeHoy(b.dataset.borrarHoy));

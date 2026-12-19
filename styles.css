@@ -442,3 +442,7 @@ details.calc { margin-top: 12px; }
 .barra-prot i { display: block; height: 100%; border-radius: 5px; background: var(--ok, #3fa34d); transition: width .25s; }
 .proteina .fila-btns .btn { flex: 1; }
 .comida-libre { margin-top: 4px; }
+
+/* Días con planes (anulados) */
+.dia.planes { background: var(--pend); opacity: .7; }
+.leyenda .planes { background: var(--pend); opacity: .7; outline: 1px dashed var(--muted); }
