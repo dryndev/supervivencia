@@ -713,8 +713,8 @@ function vistaHoy() {
   ${bloqueRequisito(k)}
   ${bloqueResultado(k, true)}
   <section class="card">
-    <label class="campo"><span>Lo que has comido hoy</span>
-    <textarea id="nota" rows="3" maxlength="1000" placeholder="Desayuno, comida, cena y lo que hayas picado…">${esc(dia(k).nota || '')}</textarea></label>
+    <label class="campo"><span>Diario de supervivencia</span>
+    <textarea id="nota" rows="3" maxlength="1000" placeholder="Cómo lo llevas, qué comiste, qué aprendiste…">${esc(dia(k).nota || '')}</textarea></label>
     <details class="calc"><summary>🧮 Calculadora de kcal</summary>
       <div class="calc-campos">
         <label class="campo"><span>kcal</span><input id="c-kcal" type="text" inputmode="decimal" placeholder="250"></label>
@@ -859,7 +859,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v34 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v35 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
