@@ -567,10 +567,13 @@ function bloquePiezas(r, k) {
 
 function bloqueTareas(k) {
   const q = reqDe(k), ts = tareasDe(k), hechas = ts.filter(x => x.hecha).length;
+  const resto = k === hoy() ? pendientes().filter(x => !ts.some(y => y.id === x.id)) : [];   // el resto de tu lista, por si prefieres otra
   return `<section class="card requisito">
     ${tarjetaReq({ ...q, texto: hechas ? 'Antes de comer, una tarea de tu lista.' : ts.length > 1 ? `Elige una de estas ${ts.length} tareas y hazla antes de comer. Cuando la taches, ya puedes comer el resto del día (según tu reto).` : 'Antes de comer, haz esta tarea de tu lista. Cuando la tengas hecha, táchala y ya puedes comer el resto del día (según tu reto).' }, k)}
     <div class="tareas-hoy">${ts.map(x => `<button type="button" class="tarea ${x.hecha ? 'on' : ''}" data-tarea="${esc(x.id)}" aria-pressed="${!!x.hecha}">
       <span class="caja" aria-hidden="true">${x.hecha ? '✓' : ''}</span><span>${esc(x.t)}</span></button>`).join('')}</div>
+    ${!hechas && resto.length ? `<details class="mano lugar"><summary>📋 Ver todas las tareas (${resto.length} más)</summary>
+      <div class="tareas-hoy">${resto.map(x => `<button type="button" class="tarea" data-tarea="${esc(x.id)}" aria-pressed="false"><span class="caja" aria-hidden="true"></span><span>${esc(x.t)}</span></button>`).join('')}</div></details>` : ''}
     ${hechas ? '<p class="ganado">✅ Tarea hecha. Ya puedes comer el resto del día (según tu reto).</p>'
       : `<p class="nota">${ts.length > 1 ? 'Toca la que hayas hecho.' : 'Tócala cuando la hayas hecho.'} <a class="enlace" href="#/editar" data-ir-tareas>Editar tu lista</a></p>`}
     ${botonCambio(k, 'iq')}
@@ -840,7 +843,7 @@ function vistaInfo() {
     <p>El sorteo usa la misma semilla para todo el mundo: el mismo día, a todos nos toca lo mismo (y los mismos recambios). Hay ${LR.length} retos y ${LQ.length} requisitos, y no se repiten hasta que salen todos.</p>
     <p>Cada semana (de lunes a domingo) tienes <b>un día libre</b> y <b>una comida libre</b>, que se salta el reto. Y todos los días, sea cual sea el reto, tomas <b>${PROTEINA} g de proteína</b> lo más pura posible.</p>
     <p>En la pestaña <b>Editar</b> puedes cambiar, borrar o añadir tus propios retos y requisitos.</p>
-    <p>📝 En <b>Editar › Tareas</b> apuntas tus cosas pendientes. Dos días al azar de cada semana el requisito será hacer una tarea de esa lista antes de comer: eliges una entre las 3 primeras pendientes. Nunca son dos días seguidos. Si ese día lo cambias, vuelve un par de días después.</p>
+    <p>📝 En <b>Editar › Tareas</b> apuntas tus cosas pendientes. Dos días al azar de cada semana el requisito será hacer una tarea de esa lista antes de comer: te propone las 3 primeras pendientes, pero puedes desplegar la lista y hacer la que quieras. Nunca son dos días seguidos. Si ese día lo cambias, vuelve un par de días después.</p>
     <p>Lo de mañana se ve a partir de las ${HORA_REVELAR}:00, para que puedas hacer la compra o preparar la comida.</p>
   </section>
   <section class="card texto aviso">
@@ -859,7 +862,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v35 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v36 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
