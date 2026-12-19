@@ -436,3 +436,9 @@ details.lugar .tareas-hoy { margin-top: 8px; }
 details.calc { margin-top: 12px; }
 .calc-campos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-items: end; }
 .calc-res { margin: 0; font-size: 22px; font-weight: 700; text-align: center; }
+
+/* Proteína del día y comida libre */
+.barra-prot { height: 10px; border-radius: 5px; background: var(--line, rgba(127,127,127,.25)); overflow: hidden; margin: 4px 0 12px; }
+.barra-prot i { display: block; height: 100%; border-radius: 5px; background: var(--ok, #3fa34d); transition: width .25s; }
+.proteina .fila-btns .btn { flex: 1; }
+.comida-libre { margin-top: 4px; }

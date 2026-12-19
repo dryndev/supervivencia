@@ -292,8 +292,8 @@ function reqTareas(k) {
   const ts = tareasDe(k);
   return {
     id: 'tareas', e: '📝', t: 'Una tarea de tu lista', cuando: 'primera',
-    texto: ts.length > 1 ? `Antes de comer, haz una de estas tareas de tu lista: ${listaO(ts.map(x => `«${x.t}»`))}. Con una hecha, ya puedes comer el resto del día (según tu dieta).`
-      : `Antes de comer, haz esta tarea de tu lista${ts.length ? `: «${ts[0].t}»` : ''}. Hecha, ya puedes comer el resto del día (según tu dieta).`,
+    texto: ts.length > 1 ? `Antes de comer, haz una de estas tareas de tu lista: ${listaO(ts.map(x => `«${x.t}»`))}. Con una hecha, ya puedes comer el resto del día (según tu reto).`
+      : `Antes de comer, haz esta tarea de tu lista${ts.length ? `: «${ts[0].t}»` : ''}. Hecha, ya puedes comer el resto del día (según tu reto).`,
   };
 }
 const vivo = k => q => q.id === 'tareas' ? reqTareas(k) : q;
@@ -312,19 +312,17 @@ function elegirSaga(id) {
   guardar('perfil', p);
 }
 const capituloDe = k => Math.max(1, Math.round((fechaDe(k) - fechaDe(inicioSaga(sagaDe(k)))) / 864e5) + 1);
-/** Capítulo del día: comienzo (en orden) + el esfuerzo para comer (el requisito) + la sorpresa + tu dieta (cambia al marcar el día) + cierre */
+/** Capítulo del día: comienzo (en orden) + la comida (según el reto) + el requisito + cierre (iguales todo el día) */
 function historia(k) {
-  const id = sagaDe(k), S = SAGAS[id], q = reqDe(k), n = capituloDe(k), d = dia(k), sp = sorpresaDe(k);
+  const id = sagaDe(k), S = SAGAS[id], r = retoDe(k), q = reqDe(k), n = capituloDe(k);
   const rnd = mulberry32(hash(`historia/${id}/${k}`)), elige = a => a[Math.floor(rnd() * a.length)];
-  const dieta = elige(S.dieta), ok = elige(S.ok), ko = elige(S.ko), sorp = elige(S.sorpresa), fin = elige(S.final);
   return [
     S.capitulos[(n - 1) % S.capitulos.length],
+    dia(k).libre ? 'Hoy el mar está en calma y la isla te da de todo: día libre.' : conAzar(r.historias?.[id] || S.retos[r.id] || S.generico.replace('{r}', r.t), r, k),
     conAzar(q.historias?.[id] || S.requisitos[q.id] || S.requisitoGenerico[q.cuando === 'primera' ? 'primera' : 'cada'], q, k),
     'Tu equivalente de hoy: ' + minuscula(conAzar(q.texto, q, k)),
-    sp ? sorp.replace('{cosa}', sp.cosa) : '',
-    d.libre ? S.libre : d.res === 'ok' ? ok : d.res === 'ko' ? ko : dieta,
-    d.res === 'ko' ? '' : fin,
-  ].filter(Boolean).join(' ');
+    elige(S.final),
+  ].join(' ');
 }
 const bloqueHistoria = (k, titulo = true) => {
   const S = SAGAS[sagaDe(k)];
@@ -356,7 +354,7 @@ function cambiarDia(k, f) {
 }
 if (!leer('inicio')) guardar('inicio', hoy());
 const inicio = () => leer('inicio', hoy());
-const tieneAlgo = d => d.res || d.nota || (d.comidas || []).length || d.piezas;
+const tieneAlgo = d => d.res || d.nota || (d.comidas || []).length || d.piezas || d.prot;
 
 function rachas() {
   let actual = 0, mejor = 0, run = 0;
@@ -434,18 +432,42 @@ const tarjetaLibre = quitar => `<article class="reto grande libre">
     ${quitar ? '<button type="button" class="enlace" data-libre="">Quitar el día libre</button>' : ''}
   </article>`;
 
+/* ---------- Cada día: 120 g de proteína, lo más pura posible (va siempre, sea cual sea el reto) ----------
+ * Comida libre: una por semana (de lunes a domingo); esa comida se salta el reto. */
+const PROTEINA = 120;
+function bloqueProteina(k) {
+  const g = dia(k).prot || 0, ok = g >= PROTEINA;
+  return `<section class="card piezas proteina">
+    <div class="kcal-cab"><h3>🥩 Proteína: ${g} de ${PROTEINA} g</h3><span>${ok ? '✅' : `faltan ${PROTEINA - g} g`}</span></div>
+    <div class="barra-prot"><i style="width:${Math.min(100, g / PROTEINA * 100)}%"></i></div>
+    <div class="fila-btns"><button type="button" class="btn" data-prot="-10" ${g ? '' : 'disabled'}>−10</button>
+      <button type="button" class="btn" data-prot="10">+10</button><button type="button" class="btn" data-prot="20">+20</button><button type="button" class="btn primario" data-prot="30">+30</button></div>
+    <p class="nota">Lo más pura posible: pechuga, claras, atún, pescado blanco, proteína en polvo… Va siempre, sea cual sea el reto.</p>
+  </section>`;
+}
+const comidaLibreDeSemana = k => diasSemana(lunesDe(k)).find(x => dia(x).comidaLibre) || null;
+function bloqueComidaLibre(k) {
+  const d = dia(k);
+  if (d.comidaLibre) return `<p class="ganado comida-libre">🍔 Comida libre a las ${esc(d.comidaLibre)}: esa comida se salta el reto. ${d.res ? '' : '<button type="button" class="enlace" data-comida-libre="">deshacer</button>'}</p>`;
+  return comidaLibreDeSemana(k) || d.res ? '' : '<button type="button" class="btn ancho libre-btn" data-comida-libre="1">🍔 Usar la comida libre</button>';
+}
+
 /* ---------- Logros: rachas y retos duros ----------
  * Se calculan con lo que has marcado (nada se guarda aparte): si cambias un día, los logros se recalculan. */
 const LOGROS = [
-  { id: 'r3', e: '🔥', t: 'Tres días en pie', d: 'Racha de 3 días cumpliendo la dieta', ok: s => s.racha >= 3 },
-  { id: 'r7', e: '🔥', t: 'Una semana entera', d: 'Racha de 7 días cumpliendo la dieta', ok: s => s.racha >= 7 },
-  { id: 'r14', e: '🔥', t: 'Dos semanas de hierro', d: 'Racha de 14 días cumpliendo la dieta', ok: s => s.racha >= 14 },
-  { id: 'r30', e: '🌋', t: 'Un mes sin caer', d: 'Racha de 30 días cumpliendo la dieta', ok: s => s.racha >= 30 },
-  { id: 'r60', e: '🌋', t: 'Dos meses sin caer', d: 'Racha de 60 días cumpliendo la dieta', ok: s => s.racha >= 60 },
-  { id: 'r100', e: '👑', t: 'Cien días', d: 'Racha de 100 días cumpliendo la dieta', ok: s => s.racha >= 100 },
-  { id: 't10', e: '🏅', t: 'Superviviente', d: 'Cumple la dieta 10 días', ok: s => s.ok >= 10 },
-  { id: 't50', e: '🏅', t: 'Veterano', d: 'Cumple la dieta 50 días', ok: s => s.ok >= 50 },
-  { id: 't100', e: '🏆', t: 'Centenario', d: 'Cumple la dieta 100 días', ok: s => s.ok >= 100 },
+  { id: 'r3', e: '🔥', t: 'Tres días en pie', d: 'Racha de 3 días superados', ok: s => s.racha >= 3 },
+  { id: 'r7', e: '🔥', t: 'Una semana entera', d: 'Racha de 7 días superados', ok: s => s.racha >= 7 },
+  { id: 'r14', e: '🔥', t: 'Dos semanas de hierro', d: 'Racha de 14 días superados', ok: s => s.racha >= 14 },
+  { id: 'r30', e: '🌋', t: 'Un mes sin caer', d: 'Racha de 30 días superados', ok: s => s.racha >= 30 },
+  { id: 'r60', e: '🌋', t: 'Dos meses sin caer', d: 'Racha de 60 días superados', ok: s => s.racha >= 60 },
+  { id: 'r100', e: '👑', t: 'Cien días', d: 'Racha de 100 días superados', ok: s => s.racha >= 100 },
+  { id: 'd4', e: '💀', t: 'Piel dura', d: 'Supera un reto de 4 calaveras', ok: s => s.d4 >= 1 },
+  { id: 'd5', e: '☠️', t: 'Hueso duro de roer', d: 'Supera un reto de 5 calaveras', ok: s => s.d5 >= 1 },
+  { id: 'd5x5', e: '☠️', t: 'Leyenda del hambre', d: 'Supera 5 retos de 5 calaveras', ok: s => s.d5 >= 5 },
+  { id: 'd4x10', e: '🪨', t: 'Curtido', d: 'Supera 10 retos de 4 calaveras o más', ok: s => s.d4 >= 10 },
+  { id: 't10', e: '🏅', t: 'Superviviente', d: 'Supera 10 retos', ok: s => s.ok >= 10 },
+  { id: 't50', e: '🏅', t: 'Veterano', d: 'Supera 50 retos', ok: s => s.ok >= 50 },
+  { id: 't100', e: '🏆', t: 'Centenario', d: 'Supera 100 retos', ok: s => s.ok >= 100 },
 ];
 /** id → fecha en que lo conseguiste (el primer día que se cumplió) */
 function logros() {
@@ -456,6 +478,9 @@ function logros() {
     if (res === 'ok') {
       st.racha = prev && sumarDias(prev, 1) === k ? st.racha + 1 : 1; prev = k;
       st.ok++;
+      const d = DIAS[k].libre ? 0 : retoDe(k)?.d || 0;
+      if (d >= 4) st.d4++;
+      if (d >= 5) st.d5++;
     } else if (res === 'ko') { st.racha = 0; prev = null; }
     else continue;
     for (const l of LOGROS) if (!ganados[l.id] && l.ok(st)) ganados[l.id] = k;
@@ -486,7 +511,7 @@ function bloqueLogros(suelto = false) {
 
 /* ---------- Piezas ---------- */
 const calaveras = d => `<span class="dif" aria-label="Dificultad ${d} de 5" title="Dificultad ${d} de 5">${'💀'.repeat(d)}<span class="dif-off">${'💀'.repeat(5 - d)}</span></span>`;
-const ESTADO = { ok: '✅ Dieta cumplida', ko: '💀 Dieta saltada' };
+const ESTADO = { ok: '✅ Superado', ko: '💀 Caído' };
 
 /** Estado de la ventana para comer y del bocado (solo hoy) */
 function reloj(r, k) {
@@ -513,7 +538,7 @@ function tarjetaReto(r, { grande = false, k = hoy() } = {}) {
     <div class="reto-cab"><span class="emoji" aria-hidden="true">${r.e}</span>
       <div><span class="tipo">${TIPOS[r.tipo]}</span><h2>${esc(r.t)}</h2>${calaveras(r.d)}</div></div>
     <ul class="reglas">${r.reglas.map(x => `<li>${esc(conAzar(x, r, k))}</li>`).join('')}</ul>
-    <p class="nota">Agua, café solo, té e infusiones sin azúcar están siempre permitidos.</p>
+    <p class="nota">Agua, café solo, té e infusiones sin azúcar están siempre permitidos, y tus ${PROTEINA} g de proteína también.</p>
     ${r.tip ? `<p class="tip">💡 ${esc(conAzar(r.tip, r, k))}</p>` : ''}
   </article>`;
 }
@@ -543,10 +568,10 @@ function bloquePiezas(r, k) {
 function bloqueTareas(k) {
   const q = reqDe(k), ts = tareasDe(k), hechas = ts.filter(x => x.hecha).length;
   return `<section class="card requisito">
-    ${tarjetaReq({ ...q, texto: hechas ? 'Antes de comer, una tarea de tu lista.' : ts.length > 1 ? `Elige una de estas ${ts.length} tareas y hazla antes de comer. Cuando la taches, ya puedes comer el resto del día (según tu dieta).` : 'Antes de comer, haz esta tarea de tu lista. Cuando la tengas hecha, táchala y ya puedes comer el resto del día (según tu dieta).' }, k)}
+    ${tarjetaReq({ ...q, texto: hechas ? 'Antes de comer, una tarea de tu lista.' : ts.length > 1 ? `Elige una de estas ${ts.length} tareas y hazla antes de comer. Cuando la taches, ya puedes comer el resto del día (según tu reto).` : 'Antes de comer, haz esta tarea de tu lista. Cuando la tengas hecha, táchala y ya puedes comer el resto del día (según tu reto).' }, k)}
     <div class="tareas-hoy">${ts.map(x => `<button type="button" class="tarea ${x.hecha ? 'on' : ''}" data-tarea="${esc(x.id)}" aria-pressed="${!!x.hecha}">
       <span class="caja" aria-hidden="true">${x.hecha ? '✓' : ''}</span><span>${esc(x.t)}</span></button>`).join('')}</div>
-    ${hechas ? '<p class="ganado">✅ Tarea hecha. Ya puedes comer el resto del día (según tu dieta).</p>'
+    ${hechas ? '<p class="ganado">✅ Tarea hecha. Ya puedes comer el resto del día (según tu reto).</p>'
       : `<p class="nota">${ts.length > 1 ? 'Toca la que hayas hecho.' : 'Tócala cuando la hayas hecho.'} <a class="enlace" href="#/editar" data-ir-tareas>Editar tu lista</a></p>`}
     ${botonCambio(k, 'iq')}
     ${(dia(k).iq || 0) < CAMBIOS && !hechas ? `<p class="nota">Si lo cambias, ${ts.length > 1 ? 'estas tareas vuelven' : 'esta tarea vuelve'} ${fechaCortaTareas(vueltaTareas(k))}.</p>` : ''}
@@ -559,13 +584,13 @@ function bloqueRequisito(k) {
   // Siempre se puede hacer una tarea de la lista en vez del requisito: cuenta para todo el día
   const lugar = dia(k).tareaLugar;
   if (lugar) return `<section class="card requisito">${tarjetaReq(q, k)}
-    <p class="ganado">✅ Hiciste una tarea en su lugar: <b>${esc(lugar.t)}</b>. Ya puedes comer el resto del día (según tu dieta).
+    <p class="ganado">✅ Hiciste una tarea en su lugar: <b>${esc(lugar.t)}</b>. Ya puedes comer el resto del día (según tu reto).
       <button type="button" class="enlace" data-tarea="${esc(lugar.id)}" data-lugar>deshacer</button></p></section>`;
   const libre = q.cuando === 'primera' && comidas.length, agotado = q.pasos && comidas.length >= q.pasos.length;
   const pend = k === hoy() && !libre && !agotado ? pendientes() : [];
   return `<section class="card requisito">
     ${tarjetaReq(q, k)}
-    ${libre ? `<p class="ganado">✅ Cumplido a las ${comidas[0]}. Ya puedes comer el resto del día (según tu dieta).</p>`
+    ${libre ? `<p class="ganado">✅ Cumplido a las ${comidas[0]}. Ya puedes comer el resto del día (según tu reto).</p>`
       : agotado ? `<p class="ganado">✅ Todas las tareas hechas. Hoy ya no hay más comidas.</p>`
       : `<button type="button" class="btn primario ancho" data-comida>${q.pasos ? `✅ Hecho: ${esc(q.pasos[comidas.length].toLowerCase())}` : q.cuando === 'primera' ? '✅ Hecho: ya puedo comer' : '✅ Hecho: me he ganado una comida'}</button>`}
     ${q.cuando === 'cada' && comidas.length ? `<p class="nota">Comidas ganadas hoy: ${comidas.map(c => `<b>${c}</b>`).join(' · ')} <button type="button" class="enlace" data-quitar-comida>deshacer la última</button></p>` : ''}
@@ -579,11 +604,12 @@ function bloqueRequisito(k) {
 function bloqueResultado(k, esHoy) {
   const d = dia(k);
   if (d.res) return `<section class="card resultado ${d.res}">
-      <p class="res-txt">${d.res === 'ok' ? '✅ Has cumplido con la dieta. Sobrevives un día más.' : '💀 Te saltaste la dieta. Mañana hay otra oportunidad.'}</p>
+      <p class="res-txt">${d.res === 'ok' ? '✅ ¡Reto superado! Has sobrevivido.' : '💀 Has caído. Mañana hay otra oportunidad.'}</p>
       <button class="btn" type="button" data-res="">Cambiar</button></section>`;
   return `<section class="card resultado">
-    <button class="btn primario ancho grande-btn" type="button" data-res="ok">✅ Cumplí con la dieta</button>
-    <button class="enlace" type="button" data-res="ko">💀 Me la salté</button></section>`;
+    <p class="res-txt">${esHoy ? '¿Cómo va la supervivencia? Márcalo cuando acabe el día (o cuando caigas).' : '¿Lo superaste?'}</p>
+    <div class="fila-btns"><button class="btn primario" type="button" data-res="ok">✅ Superado</button>
+    <button class="btn" type="button" data-res="ko">💀 He caído</button></div></section>`;
 }
 
 /* ---------- Peso (de Entreno) ---------- */
@@ -670,14 +696,20 @@ function vistaHoy() {
   const sp = sorpresaDe(k);
   if (sp && !dia(k).sorpresa) cambiarDia(k, d => { d.sorpresa = { id: sp.id, e: sp.e, cosa: sp.cosa, t: sp.t }; });
   if (reqDe(k).id === 'tareas' && !dia(k).tareas) cambiarDia(k, d => { d.tareas = tareasDe(k).map(x => ({ id: x.id, t: x.t })); });
-  const manana = sumarDias(k, 1), revelado = new Date().getHours() >= HORA_REVELAR;
+  const r = retoDe(k), manana = sumarDias(k, 1), revelado = new Date().getHours() >= HORA_REVELAR;
   const { actual } = rachas();
   return `
-  <header class="cab"><div><p class="sub">Día ${numDia(k) + 1} · ${fechaLarga(k)}</p><h1>Hoy</h1></div>
+  <header class="cab"><div><p class="sub">Día ${numDia(k) + 1} · ${fechaLarga(k)}</p><h1>El reto de hoy</h1></div>
     ${actual ? `<span class="racha" title="Racha de días superados">🔥 ${actual}</span>` : ''}</header>
   ${bloqueHistoria(k)}
   ${bloqueSorpresa(k)}
-  ${dia(k).libre ? tarjetaLibre(!dia(k).res) : ''}
+  ${dia(k).libre ? tarjetaLibre(!dia(k).res) : `${tarjetaReto(r, { grande: true, k })}
+  ${botonCambio(k, 'ir')}
+  ${botonBorrarHoy('ir', r)}
+  <div id="reloj">${reloj(r, k)}</div>
+  ${bloquePiezas(r, k)}
+  ${bloqueComidaLibre(k)}`}
+  ${bloqueProteina(k)}
   ${bloqueRequisito(k)}
   ${bloqueResultado(k, true)}
   <section class="card">
@@ -693,7 +725,7 @@ function vistaHoy() {
     </details>
   </section>
   <section class="manana ${revelado ? 'visto' : ''}">
-    ${revelado ? `<p class="sub">Mañana te toca</p>${tarjetaReq(reqsDia(manana)[0], manana)}`
+    ${revelado ? `<p class="sub">Mañana te toca</p>${tarjetaReto(retosDia(manana)[0], { k: manana })}${tarjetaReq(reqsDia(manana)[0], manana)}`
       : `<p>🔮 Lo de mañana se revela a las ${HORA_REVELAR}:00, para que te dé tiempo a prepararte.</p>`}
   </section>
   ${!libreDeSemana(k) && !dia(k).res ? '<button type="button" class="btn ancho libre-btn" data-libre="1">🏖️ Usar el día libre</button>' : ''}`;
@@ -735,7 +767,7 @@ function vistaDiario() {
     const k = `${y}-${dos(m)}-${dos(d)}`, res = dia(k).res;
     const cls = k > h ? 'futuro' : res || (k < inicio() ? 'antes' : 'pend');
     celdas.push(`<button type="button" class="dia ${cls} ${k === h ? 'hoy' : ''}" data-dia="${k}" aria-label="${fechaLarga(k)}${res ? ', ' + ESTADO[res] : ''}">
-      <span>${d}</span>${k <= h ? `<i aria-hidden="true">${dia(k).libre ? '🏖️' : reqDe(k).e}</i>` : ''}${sorpresaDe(k) ? '<b class="sorp" aria-hidden="true">🎁</b>' : ''}</button>`);
+      <span>${d}</span>${k <= h ? `<i aria-hidden="true">${dia(k).libre ? '🏖️' : retoDe(k).e}</i>` : ''}${sorpresaDe(k) ? '<b class="sorp" aria-hidden="true">🎁</b>' : ''}</button>`);
   }
   const s = rachas(), total = s.ok + s.ko;
   const nombreMes = primero.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
@@ -745,7 +777,7 @@ function vistaDiario() {
     stats: ['📊 Rachas', '', `<section class="stats">
     <div class="stat"><b>${s.actual}</b><span>Racha actual</span></div>
     <div class="stat"><b>${s.mejor}</b><span>Mejor racha</span></div>
-    <div class="stat"><b>${s.ok}</b><span>Días cumplidos</span></div>
+    <div class="stat"><b>${s.ok}</b><span>Superados</span></div>
     <div class="stat"><b>${total ? Math.round(s.ok / total * 100) + '%' : '–'}</b><span>Éxito</span></div>
   </section>`],
     peso: ['⚖️ Peso', '', bloquePeso()],
@@ -754,14 +786,14 @@ function vistaDiario() {
       <h3>${nombreMes}</h3><button type="button" class="btn icono" data-mes="1" aria-label="Mes siguiente">›</button></div>
     <div class="semana">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}</div>
     <div class="rejilla">${celdas.join('')}</div>
-    <p class="leyenda"><span><i class="ok"></i>Cumplida</span><span><i class="ko"></i>Saltada</span><span><i class="pend"></i>Sin marcar</span></p>
+    <p class="leyenda"><span><i class="ok"></i>Superado</span><span><i class="ko"></i>Caído</span><span><i class="pend"></i>Sin marcar</span></p>
   </section>`],
     dias: ['📝 Últimos días', '', recientes.length ? `<section class="card lista-dias">${recientes.map(k => {
-    const q = reqDe(k), d = DIAS[k];
-    return `<button type="button" class="fila-dia" data-dia="${k}"><span class="emoji-p">${d.libre ? '🏖️' : q.e}</span>
-      <span><b>${d.res ? ESTADO[d.res] : d.libre ? 'Día libre' : 'Sin marcar'}</b><small>${fechaLarga(k)} · ${esc(q.t)}${d.nota ? ' · ' + esc(d.nota.slice(0, 50)) : ''}</small></span>
+    const r = retoDe(k), d = DIAS[k];
+    return `<button type="button" class="fila-dia" data-dia="${k}"><span class="emoji-p">${r.e}</span>
+      <span><b>${esc(r.t)}</b><small>${fechaLarga(k)} · ${esc(reqDe(k).t)}${d.nota ? ' · ' + esc(d.nota.slice(0, 50)) : ''}</small></span>
       <span class="res-p">${d.res === 'ok' ? '✅' : d.res === 'ko' ? '💀' : '·'}</span></button>`;
-  }).join('')}</section>` : '<p class="vacio">Aún no has marcado ningún día. Cumple con la dieta hoy y aparecerá aquí.</p>'],
+  }).join('')}</section>` : '<p class="vacio">Aún no has marcado ningún día. Supera el reto de hoy y aparecerá aquí.</p>'],
     saga: ['📖 Mi saga', '', '<a class="card enlace-saga-libro" href="#/saga"><span aria-hidden="true">📖</span><span><b>Leer mi saga</b><small>Todos tus capítulos seguidos, con tu diario</small></span><span aria-hidden="true">›</span></a>'],
     logros: ['🏅 Logros', `${n} de ${LOGROS.length}`, bloqueLogros(true)],
   };
@@ -802,18 +834,22 @@ function vistaInfo() {
     <span class="check" aria-hidden="true">${sagaActual() === id ? '✓' : ''}</span></button>`).join('')}</section>
   <h2 class="sec">Cómo funciona</h2>
   <section class="card texto">
-    <h3>🏕️ Sobrevivir es no saltarse la dieta</h3>
-    <p>La dieta la llevas tú. Cada día marcas si la has cumplido: así sigue tu racha, avanza tu historia y, si no caíste la semana anterior, llegan sorpresas.</p>
-    <p>Además, cada día te toca un <b>requisito para comer</b>: lo que tienes que hacer antes de poder comer (ejercicio, andar, escaleras, tareas de casa…). Se puede <b>cambiar dos veces</b>.</p>
-    <p>En la pestaña <b>Editar</b> puedes cambiar, borrar o añadir requisitos y sorpresas.</p>
+    <h3>🎲 Dos sorteos al día</h3>
+    <p>Cada día a medianoche te tocan dos cosas: <b>el reto</b> (qué y cómo comes) y <b>el requisito para comer</b> (lo que tienes que hacer antes de poder comer: ejercicio, andar, escaleras, tareas de casa…).</p>
+    <p>Cada uno se puede <b>cambiar dos veces</b>. Al cambiar no hay vuelta atrás: el anterior se pierde, y el tercero toca cumplirlo sí o sí.</p>
+    <p>El sorteo usa la misma semilla para todo el mundo: el mismo día, a todos nos toca lo mismo (y los mismos recambios). Hay ${LR.length} retos y ${LQ.length} requisitos, y no se repiten hasta que salen todos.</p>
+    <p>Cada semana (de lunes a domingo) tienes <b>un día libre</b> y <b>una comida libre</b>, que se salta el reto. Y todos los días, sea cual sea el reto, tomas <b>${PROTEINA} g de proteína</b> lo más pura posible.</p>
+    <p>En la pestaña <b>Editar</b> puedes cambiar, borrar o añadir tus propios retos y requisitos.</p>
     <p>📝 En <b>Editar › Tareas</b> apuntas tus cosas pendientes. Dos días al azar de cada semana el requisito será hacer una tarea de esa lista antes de comer: eliges una entre las 3 primeras pendientes. Nunca son dos días seguidos. Si ese día lo cambias, vuelve un par de días después.</p>
     <p>Lo de mañana se ve a partir de las ${HORA_REVELAR}:00, para que puedas hacer la compra o preparar la comida.</p>
   </section>
   <section class="card texto aviso">
     <h3>⚠️ Sobrevivir, no hacerse daño</h3>
     <ul>
-      <li>Si te mareas o te encuentras mal, come. Rendirse a tiempo también es sobrevivir.</li>
-      <li>Que tu dieta lleve proteína suficiente para no perder músculo.</li>
+      <li>Bebe agua siempre. Ningún reto limita el agua.</li>
+      <li>Si te mareas, te encuentras mal o tienes que conducir o trabajar con riesgo, come. Rendirse a tiempo también es sobrevivir.</li>
+      <li>No hagas estos retos si estás embarazada o dando el pecho, si eres menor, si tienes diabetes u otra enfermedad que dependa de lo que comes, o si has tenido problemas con la comida. Ante la duda, pregunta a tu médico.</li>
+      <li>Los retos son de un día. No encadenes varios días de ayuno o de muy poca comida.</li>
     </ul>
   </section>
   ${bloqueSync()}
@@ -823,7 +859,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v33 · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v34 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -833,12 +869,14 @@ function abrirDia(k) {
   let cuerpo;
   if (k > h) {
     const revela = k === sumarDias(h, 1) && new Date().getHours() >= HORA_REVELAR;
-    cuerpo = revela ? `<p class="sub">Mañana te toca</p>${tarjetaReq(reqsDia(k)[0], k)}`
-      : `<p class="secreto">🔒 Lo de este día todavía es secreto.<br><small>Se revela la víspera a las ${HORA_REVELAR}:00.</small></p>`;
+    cuerpo = revela ? `<p class="sub">Mañana te toca</p>${tarjetaReto(retosDia(k)[0], { k })}${tarjetaReq(reqsDia(k)[0], k)}`
+      : `<p class="secreto">🔒 Este reto todavía es secreto.<br><small>Se revela la víspera a las ${HORA_REVELAR}:00.</small></p>`;
   } else {
-    const d = dia(k);
-    cuerpo = `${bloqueHistoria(k, false)}${bloqueSorpresa(k)}${d.libre ? tarjetaLibre(false) : ''}${tarjetaReq(reqDe(k), k)}
-      ${d.iq ? `<p class="nota">Cambiaste el requisito ${d.iq === 1 ? 'una vez' : 'dos veces'}.</p>` : ''}
+    const r = retoDe(k), d = dia(k);
+    cuerpo = `${bloqueHistoria(k, false)}${bloqueSorpresa(k)}${d.libre ? tarjetaLibre(false) : tarjetaReto(r, { k })}${tarjetaReq(reqDe(k), k)}
+      ${d.ir || d.iq ? `<p class="nota">Cambiaste ${[d.ir && `el reto ${d.ir === 1 ? 'una vez' : 'dos veces'}`, d.iq && `el requisito ${d.iq === 1 ? 'una vez' : 'dos veces'}`].filter(Boolean).join(' y ')}.</p>` : ''}
+      ${r.piezas && d.piezas ? `<p class="nota">Comiste ${d.piezas} de ${r.piezas}.</p>` : ''}
+      ${d.prot || d.comidaLibre ? `<p class="nota">${[d.prot && `🥩 Proteína: ${d.prot} de ${PROTEINA} g`, d.comidaLibre && `🍔 Comida libre a las ${esc(d.comidaLibre)}`].filter(Boolean).join(' · ')}</p>` : ''}
       ${(d.comidas || []).length ? `<p class="nota">Comidas ganadas: ${d.comidas.join(' · ')}</p>` : ''}
       ${d.tareaLugar ? `<p class="nota">En lugar del requisito hiciste una tarea: ${esc(d.tareaLugar.t)}</p>` : ''}
       ${bloqueResultado(k, false)}
@@ -921,17 +959,19 @@ const botonBorrarHoy = (campo, o) => o.id !== 'tareas' && (campo === 'ir' ? LR :
 function avisoInicial() {
   if (leer('aviso')) return;
   hoja(`<h2>🏕️ Bienvenido a Supervivencia</h2>
-    <p>El reto es no saltarte tu dieta. Cada día lo marcas, tu historia avanza y, si aguantas, llegan sorpresas. Antes de comer, te toca ganártelo con el requisito del día.</p>
+    <p>Cada día te toca un reto de comida (ayunos, monodietas, pruebas…) y un requisito que cumplir antes de poder comer. Es lo mismo para todo el mundo, y cada uno se puede cambiar solo dos veces.</p>
+    <p><b>Antes de empezar:</b> bebe agua siempre, toma tus vitaminas y, si te encuentras mal, come. Si estás embarazada, eres menor, tienes diabetes u otra enfermedad, o has tenido problemas con la comida, no hagas estos retos sin hablar con tu médico.</p>
     <button class="btn primario ancho" type="button" data-cerrar>Entendido, que empiece la supervivencia</button>`);
   guardar('aviso', true);
 }
 
 /* ---------- Editar las listas ---------- */
-let pestEditar = 'requisitos';
+let pestEditar = 'retos';
 function vistaEditar() {
   const esR = pestEditar === 'retos', esS = pestEditar === 'sorpresas', lista = esR ? LR : esS ? LS : LQ;
   const pestanas = `<header class="cab"><div><p class="sub">Tus listas</p><h1>Editar</h1></div></header>
-  <div class="segmentos tres">
+  <div class="segmentos cuatro">
+    <button type="button" class="${esR ? 'on' : ''}" data-pest="retos">Retos (${LR.length})</button>
     <button type="button" class="${pestEditar === 'requisitos' ? 'on' : ''}" data-pest="requisitos">Requisitos (${LQ.length})</button>
     <button type="button" class="${pestEditar === 'tareas' ? 'on' : ''}" data-pest="tareas">Tareas (${pendientes().length})</button>
     <button type="button" class="${esS ? 'on' : ''}" data-pest="sorpresas">Sorpresas (${LS.length})</button></div>`;
@@ -1244,6 +1284,20 @@ function enlazar() {
     });
   });
   $$('[data-borrar-hoy]').forEach(b => b.onclick = () => borrarDeHoy(b.dataset.borrarHoy));
+  $$('main [data-prot]').forEach(b => b.onclick = () => {
+    const antes = dia(k).prot || 0, g = Math.max(0, antes + Number(b.dataset.prot));
+    cambiarDia(k, d => { d.prot = g; });
+    render();
+    if (antes < PROTEINA && g >= PROTEINA) toast('🥩 ¡120 g de proteína! Objetivo del día cumplido.');
+  });
+  $$('main [data-comida-libre]').forEach(b => b.onclick = () => {
+    if (!b.dataset.comidaLibre) { cambiarDia(k, d => { d.comidaLibre = undefined; }); return render(); }
+    hoja(`<h2>¿Usar ahora la comida libre?</h2><p>Esta comida se salta el reto. Solo hay una por semana.</p>
+      <div class="fila-btns"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn primario" data-si>🍔 Usarla</button></div>`, ev => {
+      if (!ev.target.closest('[data-si]')) return;
+      cambiarDia(k, d => { d.comidaLibre = horaAhora(); }); cerrarHoja(); render(); toast('🍔 ¡Que aproveche!');
+    });
+  });
   const com = $('[data-comida]');
   if (com) com.onclick = () => {
     cambiarDia(k, d => { d.comidas = [...(d.comidas || []), horaAhora()]; });
@@ -1358,7 +1412,7 @@ let tic = 0;
 setInterval(() => {
   if (hoy() !== diaPintado) { if (!$('.fondo')) render(); return; }
   tic++;
-  if (tic % 20 === 0) pintarReloj();
+  if (retoDe(hoy()).bocado || tic % 20 === 0) pintarReloj();
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && hoy() !== diaPintado) render(); });
 addEventListener('hashchange', () => { cerrarHoja(); render(); scrollTo(0, 0); });
