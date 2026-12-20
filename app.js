@@ -876,7 +876,7 @@ function vistaInfo() {
     <div class="fila-btns"><button class="btn" type="button" id="exportar">Guardar copia</button>
       <label class="btn">Recuperar copia<input type="file" id="importar" accept="application/json,.json" hidden></label></div>
   </section>
-  <p class="version">Supervivencia v37 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
+  <p class="version">Supervivencia v38 · ${LR.length} retos · ${LQ.length} requisitos${editadas() ? ' (editados)' : ''}</p>`;
 }
 
 /* ---------- Hojas ---------- */
@@ -901,10 +901,12 @@ function abrirDia(k) {
       ${(d.comidas || []).length ? `<p class="nota">Comidas ganadas: ${d.comidas.join(' · ')}</p>` : ''}
       ${d.tareaLugar ? `<p class="nota">En lugar del requisito hiciste una tarea: ${esc(d.tareaLugar.t)}</p>` : ''}
       ${bloqueResultado(k, false)}
+      <button type="button" class="btn ancho libre-btn" data-poner-planes>🎉 Ese día tuve planes</button>
       <label class="campo nota-pasada"><span>Diario de este día</span>
       <textarea id="nota-pasada" rows="3" maxlength="1000" placeholder="Apunta lo que quieras de este día…">${esc(d.nota || '')}</textarea></label>`;
   }
   hoja(`<div class="hoja-cab"><h2>${fechaLarga(k)}</h2><button type="button" class="btn icono" data-cerrar aria-label="Cerrar">✕</button></div>${cuerpo}`, ev => {
+    if (ev.target.closest('[data-poner-planes]')) { const antes = logros(); cambiarDia(k, d => { d.planes = true; d.res = undefined; d.sorpresa = undefined; }); render(); abrirDia(k); return avisarLogros(antes); }
     if (ev.target.closest('[data-quitar-planes]')) { cambiarDia(k, d => { d.planes = undefined; }); render(); return abrirDia(k); }
     const b = ev.target.closest('[data-res]');
     if (b) { const antes = logros(); cambiarDia(k, d => { d.res = b.dataset.res || undefined; }); render(); abrirDia(k); avisarLogros(antes); }
